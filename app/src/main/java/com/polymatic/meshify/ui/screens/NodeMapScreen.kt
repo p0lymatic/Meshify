@@ -30,7 +30,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -85,7 +84,7 @@ fun NodeMapScreen(
 
     Scaffold(
         floatingActionButton = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
                 ExtendedFloatingActionButton(
                     onClick = {
                         onRequestLocation {
@@ -109,9 +108,14 @@ fun NodeMapScreen(
                         },
                         icon = { if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Terrain, null) },
                         text = { Text("LOS") },
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }
-                SmallFloatingActionButton(onClick = { showDisplayOptions = true }) {
+                FilledTonalIconButton(
+                    onClick = { showDisplayOptions = true },
+                    modifier = Modifier.size(48.dp),
+                ) {
                     Icon(Icons.Rounded.Tune, contentDescription = uiText("Отображение карты", "Map display"))
                 }
             }
@@ -411,10 +415,9 @@ private fun Contact.mapLabel(): String = name.trim().ifBlank { type.label }.let 
 @Composable
 private fun MapSearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge),
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .96f),
-        tonalElevation = 5.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 2.dp,
     ) {
         TextField(
@@ -441,7 +444,7 @@ private fun MapSheetToolButton(label: String, icon: androidx.compose.ui.graphics
     FilledTonalIconButton(
         onClick = onClick,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
             containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
         ),
     ) {

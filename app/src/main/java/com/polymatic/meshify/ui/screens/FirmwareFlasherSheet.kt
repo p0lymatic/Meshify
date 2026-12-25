@@ -12,7 +12,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -54,10 +56,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import com.polymatic.meshify.ui.emphasizedHeadline
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -133,8 +137,8 @@ fun FirmwareFlasherSheet(currentNode: NodeInfo, onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column {
-                    Text("Прошивка ESP", style = MaterialTheme.typography.headlineSmall)
+                Column(Modifier.weight(1f)) {
+                    Text("Прошивка ESP", style = emphasizedHeadline)
                     Text("USB-OTG · официальный каталог MeshCore", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = { refreshCatalog() }, enabled = !loadingCatalog) { Icon(Icons.Rounded.Refresh, "Обновить каталог") }
@@ -146,7 +150,7 @@ fun FirmwareFlasherSheet(currentNode: NodeInfo, onDismiss: () -> Unit) {
                 singleLine = true,
                 label = { Text("Поиск платы, роли или версии") },
             )
-            Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = role == null, onClick = { role = null }, label = { Text("Все") })
                 FirmwareRole.entries.forEach { entry ->
                     FilterChip(selected = role == entry, onClick = { role = entry }, label = { Text(entry.russianLabel) })
@@ -318,12 +322,20 @@ fun FirmwareFlasherSheet(currentNode: NodeInfo, onDismiss: () -> Unit) {
 
 @Composable
 private fun FirmwareImageRow(image: FirmwareImage, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     ListItem(
         headlineContent = { Text(image.board, fontWeight = FontWeight.SemiBold) },
         supportingContent = { Text("${image.release.russianRole()} · ${image.release.version}\n${image.file.name}", style = MaterialTheme.typography.bodySmall) },
         leadingContent = { Icon(Icons.Rounded.Memory, null) },
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
+        modifier = Modifier.fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        colors = ListItemDefaults.colors(
+            containerColor = if (selected) colors.primaryContainer else colors.surfaceContainerLow,
+            headlineColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
+            supportingColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            leadingIconColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        ),
     )
 }
 
