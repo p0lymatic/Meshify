@@ -6,6 +6,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -78,55 +80,64 @@ private enum class Tab(
     var showDebugLog by remember { mutableStateOf(false) }
     val homeState = rememberSaveableStateHolder()
     CompositionLocalProvider(LocalLanguageTag provides state.theme.languageTag) {
-    MeshifyTheme(state.theme.darkMode, state.theme.useMonet) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            val destination = when {
-                state.activeChannel != null -> AppDestination.Channel(state.activeChannel)
-                state.activeContact != null -> AppDestination.Chat(state.activeContact)
-                state.connection is BleState.Connected -> AppDestination.Home
-                else -> AppDestination.Scanner
-            }
-            AnimatedContent(
-                targetState = destination,
-                transitionSpec = {
-                    fadeIn(spring(dampingRatio = 1f, stiffness = 800f)) togetherWith
-                        fadeOut(spring(dampingRatio = 1f, stiffness = 800f))
-                },
-                label = "primary destination",
-            ) { destination ->
-                when (destination) {
-                    is AppDestination.Channel -> {
-                    ChannelChatScreen(
-                        channel = destination.channel,
-                        messages = state.channelMessages[destination.channel.index] ?: emptyList(),
-                        onSendMessage = { text -> onSendChannelMessage(destination.channel.index, text) },
-                        onBack = onCloseChannel,
-                        compressionMode = state.clientSpecific.textCompression,
-                    )
-                    }
-                    is AppDestination.Chat -> {
-                    ChatScreen(
-                        contact = destination.contact,
-                        messages = state.messages[destination.contact.publicKey] ?: emptyList(),
-                        onSendMessage = { text -> onSendMessage(destination.contact.publicKey, text) },
-                        onRetryMessage = { messageId -> onRetryMessage(destination.contact.publicKey, messageId) },
-                        onBack = onCloseChat,
-                        compressionMode = state.clientSpecific.textCompression,
-                    )
-                    }
-                    AppDestination.Home -> {
-                        homeState.SaveableStateProvider("home") {
-                            ConnectedShell(state, onDisconnect, onClearDebugLog, showDebugLog, { showDebugLog = it }, onOpenChat, onOpenChannel, onAddChannel, onDeleteChannel, onToggleChannelPinned, onMoveChannel, onSetChannelSort, onSetTextCompression, onMonetChanged, onDarkModeChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onRequestLocation, onSetContactSort, onSetChatSort)
+        MeshifyTheme(state.theme.darkMode, state.theme.useMonet) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                val destination = when {
+                    state.activeChannel != null -> AppDestination.Channel(state.activeChannel)
+                    state.activeContact != null -> AppDestination.Chat(state.activeContact)
+                    state.connection is BleState.Connected -> AppDestination.Home
+                    else -> AppDestination.Scanner
+                }
+                AnimatedContent(
+                    targetState = destination,
+                    contentKey = {
+                        when (it) {
+                            is AppDestination.Channel -> it.channel.index
+                            is AppDestination.Chat -> it.contact.publicKey
+                            else -> it
                         }
-                    }
-                    AppDestination.Scanner -> {
-                    ScannerScreen(state, onRequestPermissions, onToggleScan, onConnect, onConnectByAddress, onRemoveRecentMac, { showDebugLog = true })
+                    },
+                    transitionSpec = {
+                        fadeIn(spring(dampingRatio = 1f, stiffness = 800f)) togetherWith
+                            fadeOut(spring(dampingRatio = 1f, stiffness = 800f))
+                    },
+                    label = "primary destination",
+                ) { current ->
+                    when (current) {
+                        is AppDestination.Channel -> ChannelChatScreen(
+                            channel = current.channel,
+                            messages = state.channelMessages[current.channel.index] ?: emptyList(),
+                            onSendMessage = { text -> onSendChannelMessage(current.channel.index, text) },
+                            onBack = onCloseChannel,
+                            compressionMode = state.clientSpecific.textCompression,
+                        )
+                        is AppDestination.Chat -> ChatScreen(
+                            contact = current.contact,
+                            messages = state.messages[current.contact.publicKey] ?: emptyList(),
+                            onSendMessage = { text -> onSendMessage(current.contact.publicKey, text) },
+                            onRetryMessage = { messageId -> onRetryMessage(current.contact.publicKey, messageId) },
+                            onBack = onCloseChat,
+                            compressionMode = state.clientSpecific.textCompression,
+                        )
+                        AppDestination.Home -> homeState.SaveableStateProvider("home") {
+                            ConnectedShell(
+                                state, onDisconnect, onClearDebugLog, { showDebugLog = true },
+                                onOpenChat, onOpenChannel, onAddChannel, onDeleteChannel,
+                                onToggleChannelPinned, onMoveChannel, onSetChannelSort,
+                                onSetTextCompression, onMonetChanged, onDarkModeChanged,
+                                onLanguageChanged, onSetNodeName, onSendSelfAdvert,
+                                onSetRadioSettings, onRequestLocation, onSetContactSort, onSetChatSort,
+                            )
+                        }
+                        AppDestination.Scanner -> ScannerScreen(
+                            state, onRequestPermissions, onToggleScan, onConnect,
+                            onConnectByAddress, onRemoveRecentMac, { showDebugLog = true },
+                        )
                     }
                 }
             }
+            if (showDebugLog) DebugLogDialog(state.debugLog) { showDebugLog = false }
         }
-        if (showDebugLog) DebugLogDialog(state.debugLog) { showDebugLog = false }
-    }
     }
 }
 
@@ -140,7 +151,30 @@ private sealed interface AppDestination {
 // ── Connected shell with tabs ──────────────────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun ConnectedShell(state: MeshUiState, onDisconnect: () -> Unit, onClearDebugLog: () -> Unit, showDebugLog: Boolean, setShowDebug: (Boolean) -> Unit, onOpenChat: (Contact) -> Unit, onOpenChannel: (Channel) -> Unit, onAddChannel: (Int, String, String) -> Unit, onDeleteChannel: (Int) -> Unit, onToggleChannelPinned: (Int) -> Unit, onMoveChannel: (Int, Int) -> Unit, onSetChannelSort: (ChannelSort) -> Unit, onSetTextCompression: (TextCompressionMode) -> Unit, onMonetChanged: (Boolean) -> Unit, onDarkModeChanged: (Boolean) -> Unit, onLanguageChanged: (String) -> Unit, onSetNodeName: (String) -> Unit, onSendSelfAdvert: (Boolean) -> Unit, onSetRadioSettings: (Int, Int, Int, Int, Int) -> Unit, onRequestLocation: (() -> Unit) -> Unit, onSetContactSort: (ContactSort) -> Unit, onSetChatSort: (ChatSort) -> Unit) {
+@Composable
+private fun ConnectedShell(
+    state: MeshUiState,
+    onDisconnect: () -> Unit,
+    onClearDebugLog: () -> Unit,
+    onShowDebug: () -> Unit,
+    onOpenChat: (Contact) -> Unit,
+    onOpenChannel: (Channel) -> Unit,
+    onAddChannel: (Int, String, String) -> Unit,
+    onDeleteChannel: (Int) -> Unit,
+    onToggleChannelPinned: (Int) -> Unit,
+    onMoveChannel: (Int, Int) -> Unit,
+    onSetChannelSort: (ChannelSort) -> Unit,
+    onSetTextCompression: (TextCompressionMode) -> Unit,
+    onMonetChanged: (Boolean) -> Unit,
+    onDarkModeChanged: (Boolean) -> Unit,
+    onLanguageChanged: (String) -> Unit,
+    onSetNodeName: (String) -> Unit,
+    onSendSelfAdvert: (Boolean) -> Unit,
+    onSetRadioSettings: (Int, Int, Int, Int, Int) -> Unit,
+    onRequestLocation: (() -> Unit) -> Unit,
+    onSetContactSort: (ContactSort) -> Unit,
+    onSetChatSort: (ChatSort) -> Unit,
+) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabState = rememberSaveableStateHolder()
     BackHandler(enabled = tab != 0) { tab = 0 }
@@ -166,14 +200,20 @@ private sealed interface AppDestination {
             Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 if (useRail) {
                     NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                        Tab.entries.forEachIndexed { index, destination ->
-                            val selected = tab == index
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { tab = index },
-                                icon = { DestinationIcon(destination, selected, state) },
-                                label = { DestinationLabel(destination, selected) },
-                            )
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Tab.entries.forEachIndexed { index, destination ->
+                                val selected = tab == index
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { tab = index },
+                                    icon = { DestinationIcon(destination, selected, state) },
+                                    label = { DestinationLabel(destination, selected) },
+                                )
+                            }
                         }
                     }
                 }
@@ -192,7 +232,7 @@ private sealed interface AppDestination {
                             Tab.Channels -> ChannelsTab(state, onOpenChannel, onAddChannel, onDeleteChannel, onToggleChannelPinned, onMoveChannel, onSetChannelSort)
                             Tab.Messages -> MessagesTab(state, onOpenChat, onSetChatSort)
                             Tab.Map -> NodeMapScreen(state, onOpenChat, onRequestLocation)
-                            Tab.Settings -> SettingsTab(state, onDisconnect, onClearDebugLog, { setShowDebug(true) }, onMonetChanged, onDarkModeChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onSetTextCompression)
+                            Tab.Settings -> SettingsTab(state, onDisconnect, onClearDebugLog, onShowDebug, onMonetChanged, onDarkModeChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onSetTextCompression)
                         }
                     }
                 }
@@ -393,6 +433,7 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
         else -> uiText("Включите Bluetooth на ноде и начните поиск", "Enable Bluetooth on your node and start scanning")
     }
     Surface(
+        modifier = Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 380f)),
         color = if (failed) colors.errorContainer else colors.primaryContainer,
         shape = RoundedCornerShape(32.dp),
     ) {
