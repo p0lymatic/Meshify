@@ -1,13 +1,8 @@
 package com.polymatic.meshify.ui
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,7 +20,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -75,15 +69,8 @@ private enum class Tab(val russianLabel: String, val englishLabel: String, val i
     onSetChatSort: (ChatSort) -> Unit,
 ) {
     var showDebugLog by remember { mutableStateOf(false) }
-    val dark = state.theme.darkMode
-    val colorScheme = when {
-        state.theme.useMonet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            (if (dark) dynamicDarkColorScheme(androidx.compose.ui.platform.LocalContext.current) else dynamicLightColorScheme(androidx.compose.ui.platform.LocalContext.current)).twoAccentCopy()
-        dark -> meshifyDarkColorScheme()
-        else -> meshifyLightColorScheme()
-    }
     CompositionLocalProvider(LocalLanguageTag provides state.theme.languageTag) {
-    MaterialTheme(colorScheme = colorScheme) {
+    MeshifyTheme(state.theme.darkMode, state.theme.useMonet) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             val destination = when {
                 state.activeChannel != null -> AppDestination.Channel(state.activeChannel)
@@ -94,8 +81,8 @@ private enum class Tab(val russianLabel: String, val englishLabel: String, val i
             AnimatedContent(
                 targetState = destination,
                 transitionSpec = {
-                    (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 12 }) togetherWith
-                        (fadeOut(tween(140)) + slideOutVertically(tween(180)) { -it / 16 })
+                    fadeIn(spring(dampingRatio = 1f, stiffness = 800f)) togetherWith
+                        fadeOut(spring(dampingRatio = 1f, stiffness = 800f))
                 },
                 label = "primary destination",
             ) { destination ->
@@ -179,8 +166,8 @@ private sealed interface AppDestination {
             targetState = tab,
             modifier = Modifier.padding(padding).fillMaxSize(),
             transitionSpec = {
-                (fadeIn(tween(180)) + slideInHorizontally(tween(240)) { it / 14 }) togetherWith
-                    fadeOut(tween(110))
+                fadeIn(spring(dampingRatio = 1f, stiffness = 1600f)) togetherWith
+                    fadeOut(spring(dampingRatio = 1f, stiffness = 1600f))
             },
             label = "tab content",
         ) { selectedTab ->
@@ -194,34 +181,6 @@ private sealed interface AppDestination {
         }
     }
 }
-
-private fun meshifyLightColorScheme() = lightColorScheme(
-    primary = Color(0xFF005DAA),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD4E3FF),
-    onPrimaryContainer = Color(0xFF001C3A),
-    secondary = Color(0xFF176A48),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFA4F3C4),
-    onSecondaryContainer = Color(0xFF002112),
-    tertiary = Color(0xFF005DAA),
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFD4E3FF),
-    onTertiaryContainer = Color(0xFF001C3A),
-)
-
-private fun meshifyDarkColorScheme() = darkColorScheme(
-    primary = Color(0xFF9CCAFF),
-    secondary = Color(0xFF9AD0B1),
-    tertiary = Color(0xFF9CCAFF),
-)
-
-private fun ColorScheme.twoAccentCopy() = copy(
-    tertiary = primary,
-    onTertiary = onPrimary,
-    tertiaryContainer = primaryContainer,
-    onTertiaryContainer = onPrimaryContainer,
-)
 
 private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toString()
 
@@ -379,23 +338,7 @@ private fun contactRouteLabel(hops: Int) = when {
 }
 
 @Composable private fun ExpressiveLoadingIndicator(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "loading pulse")
-    val outerAlpha by transition.animateFloat(
-        initialValue = .28f,
-        targetValue = .92f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-        label = "outer alpha",
-    )
-    val scale by transition.animateFloat(
-        initialValue = .68f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-        label = "inner scale",
-    )
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = outerAlpha * .22f)))
-        Box(Modifier.fillMaxSize(scale).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = outerAlpha)))
-    }
+    CircularProgressIndicator(modifier, strokeWidth = 2.dp)
 }
 
 // ── Shared ──────────────────────────────────────────────────────────────────
