@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
@@ -132,13 +131,7 @@ private fun ChannelMessageBubble(message: ChannelMessage) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start) {
         Surface(
             color = background,
-            tonalElevation = if (outgoing) 2.dp else 1.dp,
-            shape = RoundedCornerShape(
-                topStart = if (outgoing) 24.dp else 12.dp,
-                topEnd = if (outgoing) 12.dp else 24.dp,
-                bottomStart = if (outgoing) 24.dp else 4.dp,
-                bottomEnd = if (outgoing) 4.dp else 24.dp,
-            ),
+            shape = messageBubbleShape(outgoing),
             modifier = Modifier.widthIn(min = if (stickerOnly) 0.dp else 88.dp, max = 328.dp)
                 .clickable { expanded = !expanded },
         ) {
@@ -199,8 +192,8 @@ private fun ChannelMessageBubble(message: ChannelMessage) {
                     Icon(Icons.Rounded.CellTower, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(heardRelaysLabel(message.repeatCount), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (outgoing) ChannelStatusIcon(message.status, MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = if (outgoing) foreground else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (outgoing) ChannelStatusIcon(message.status, foreground)
             }
         }
     }

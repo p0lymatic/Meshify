@@ -154,7 +154,6 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start) {
         Surface(
             color = background,
-            tonalElevation = if (outgoing) 2.dp else 1.dp,
             shape = messageBubbleShape(outgoing),
             modifier = Modifier.widthIn(min = if (stickerOnly) 0.dp else 76.dp, max = 328.dp)
                 .clickable { expanded = !expanded },
@@ -208,8 +207,8 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
         }
         if (stickerOnly) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (outgoing) MessageStatusIcon(message.status, MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = if (outgoing) foreground else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (outgoing) MessageStatusIcon(message.status, foreground)
                 if (outgoing && message.status == MessageStatus.Failed) IconButton(onClick = onRetry, modifier = Modifier.size(24.dp)) {
                     Icon(Icons.Rounded.Refresh, "Повторить", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
                 }
@@ -240,10 +239,9 @@ internal fun MessageComposer(
     Surface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 4.dp,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.Bottom) {
             FilledTonalIconButton(
                 onClick = { showStickerPicker = true },
                 modifier = Modifier.size(48.dp),
@@ -251,7 +249,7 @@ internal fun MessageComposer(
             ) {
                 Icon(Icons.Rounded.StickyNote2, uiText("Выбрать стикер", "Choose sticker"), Modifier.size(22.dp))
             }
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     if (availableBytes >= 0) {
@@ -275,11 +273,12 @@ internal fun MessageComposer(
                     onValueChange = onValueChange,
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(placeholder) },
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    isError = availableBytes < 0,
                     maxLines = 4,
                 )
             }
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(8.dp))
             FilledIconButton(
                 onClick = onSend,
                 enabled = value.isNotBlank() && availableBytes >= 0,
@@ -291,7 +290,7 @@ internal fun MessageComposer(
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ),
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Send, "Отправить", Modifier.size(24.dp))
+                Icon(Icons.AutoMirrored.Rounded.Send, uiText("Отправить", "Send"), Modifier.size(24.dp))
             }
         }
     }
@@ -488,11 +487,11 @@ private fun hopWord(count: Int): String = when {
     else -> "хопов"
 }
 
-private fun messageBubbleShape(outgoing: Boolean) = RoundedCornerShape(
-    topStart = if (outgoing) 24.dp else 12.dp,
-    topEnd = if (outgoing) 12.dp else 24.dp,
-    bottomStart = if (outgoing) 24.dp else 4.dp,
-    bottomEnd = if (outgoing) 4.dp else 24.dp,
+internal fun messageBubbleShape(outgoing: Boolean) = RoundedCornerShape(
+    topStart = if (outgoing) 20.dp else 12.dp,
+    topEnd = if (outgoing) 12.dp else 20.dp,
+    bottomStart = if (outgoing) 20.dp else 4.dp,
+    bottomEnd = if (outgoing) 4.dp else 20.dp,
 )
 
 @Composable
