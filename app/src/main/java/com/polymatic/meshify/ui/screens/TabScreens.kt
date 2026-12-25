@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,6 +35,7 @@ import com.polymatic.meshify.mesh.TextCompressionMode
 import com.polymatic.meshify.ui.MeshUiState
 import com.polymatic.meshify.ui.ChatSort
 import com.polymatic.meshify.ui.ChannelSort
+import com.polymatic.meshify.ui.emphasizedHeadline
 import com.polymatic.meshify.ui.uiText
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -77,7 +77,7 @@ fun ChannelsTab(
                     }
                 },
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 8.dp),
+                shape = MaterialTheme.shapes.large,
             ) {
                 Icon(Icons.Rounded.Add, "Добавить канал")
             }
@@ -86,15 +86,14 @@ fun ChannelsTab(
         Column(Modifier.fillMaxSize().padding(padding)) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Каналы · ${activeChannels.size}",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        uiText("Каналы · ${activeChannels.size}", "Channels · ${activeChannels.size}"),
+                        style = emphasizedHeadline,
                         modifier = Modifier.weight(1f).padding(bottom = 2.dp),
                     )
                         Box {
@@ -214,8 +213,8 @@ private fun ChannelCard(
     var dragOffsetPx by remember(channel.index) { mutableFloatStateOf(0f) }
     var dragging by remember(channel.index) { mutableStateOf(false) }
     val hapticFeedback = LocalHapticFeedback.current
-    ElevatedCard(
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomEnd = 28.dp, bottomStart = 16.dp),
+    Card(
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .graphicsLayer {
                 translationY = dragOffsetPx
@@ -340,10 +339,10 @@ fun MessagesTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetChatSort
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Личные сообщения · ${chatContacts.size}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(bottom = 4.dp))
+                Text(uiText("Чаты · ${chatContacts.size}", "Chats · ${chatContacts.size}"), style = emphasizedHeadline, modifier = Modifier.weight(1f).padding(bottom = 4.dp))
                 Box {
                     IconButton(onClick = { showSortMenu = true }) { Icon(Icons.Rounded.Sort, "Сортировка чатов") }
                     DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
@@ -398,7 +397,7 @@ private fun chatSortLabel(sort: ChatSort): String = when (sort) {
 
 @Composable
 private fun DirectMessageCard(contact: Contact, lastMessage: com.polymatic.meshify.mesh.Message?, unreadCount: Int, onOpenChat: (Contact) -> Unit) {
-    ElevatedCard(onClick = { onOpenChat(contact) }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomEnd = 28.dp, bottomStart = 16.dp)) {
+    Card(onClick = { onOpenChat(contact) }, shape = MaterialTheme.shapes.medium) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -431,7 +430,7 @@ private fun DirectMessageCard(contact: Contact, lastMessage: com.polymatic.meshi
                     Text(
                         "Сообщений пока нет",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -484,6 +483,7 @@ fun SettingsTab(
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        item { Text(uiText("Настройки", "Settings"), style = emphasizedHeadline) }
         item { SectionHeader(uiText("Нода", "Node")) }
         item { NodeInfoCard(state.node, onSetNodeName, onSendSelfAdvert, onSetRadioSettings) }
         item { SectionHeader(uiText("Оформление", "Appearance")) }
@@ -494,9 +494,9 @@ fun SettingsTab(
         item { ConnectionCard(state, onDisconnect) }
         item { SectionHeader(uiText("Прошивка", "Firmware")) }
         item {
-            ElevatedCard(
+            Card(
                 onClick = { showFirmwareFlasher = true },
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomEnd = 28.dp, bottomStart = 16.dp),
+                shape = MaterialTheme.shapes.medium,
             ) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -523,7 +523,7 @@ fun SettingsTab(
 
 @Composable
 private fun ThemeCard(useMonet: Boolean, darkMode: Boolean, languageTag: String, onMonetChanged: (Boolean) -> Unit, onDarkModeChanged: (Boolean) -> Unit, onLanguageChanged: (String) -> Unit) {
-    ElevatedCard(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomEnd = 28.dp, bottomStart = 16.dp)) {
+    Card(shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(10.dp)) {
             ThemeSwitchRow(Icons.Rounded.Palette, uiText("Цвета Monet", "Monet colors"), uiText("Использовать цвета обоев телефона", "Use colors from your phone wallpaper"), useMonet, onMonetChanged)
             HorizontalDivider(Modifier.padding(horizontal = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -536,7 +536,7 @@ private fun ThemeCard(useMonet: Boolean, darkMode: Boolean, languageTag: String,
 
 @Composable
 private fun ClientSpecificCard(mode: TextCompressionMode, onModeChanged: (TextCompressionMode) -> Unit) {
-    ElevatedCard(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomEnd = 28.dp, bottomStart = 16.dp)) {
+    Card(shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             ListItem(
                 headlineContent = { Text(uiText("Сжатие исходящих сообщений", "Outgoing message compression"), fontWeight = FontWeight.SemiBold) },
@@ -635,7 +635,7 @@ private fun NodeInfoCard(
     val clipboard = LocalClipboardManager.current
     var showRenameDialog by remember { mutableStateOf(false) }
     var showRadioDialog by remember { mutableStateOf(false) }
-    ElevatedCard(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomEnd = 28.dp, bottomStart = 16.dp)) {
+    Card(shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -830,7 +830,7 @@ private val loraBandwidthsHz = listOf(7_800, 10_400, 15_600, 20_800, 31_250, 41_
 
 @Composable
 private fun ConnectionCard(state: MeshUiState, onDisconnect: () -> Unit) {
-    ElevatedCard(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomEnd = 28.dp, bottomStart = 16.dp)) {
+    Card(shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val connName = (state.connection as? com.polymatic.meshify.mesh.BleState.Connected)?.name ?: "—"
             SettingsRow("Подключено к", connName)
@@ -852,7 +852,7 @@ private fun ConnectionCard(state: MeshUiState, onDisconnect: () -> Unit) {
 
 @Composable
 private fun DebugCard(logSize: Int, onShow: () -> Unit, onClear: () -> Unit) {
-    ElevatedCard(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomEnd = 28.dp, bottomStart = 16.dp)) {
+    Card(shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SettingsRow("Записей журнала", "$logSize")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -873,7 +873,7 @@ private fun DebugCard(logSize: Int, onShow: () -> Unit, onClear: () -> Unit) {
 
 @Composable
 private fun AboutCard() {
-    ElevatedCard(shape = RoundedCornerShape(22.dp)) {
+    Card(shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SettingsRow("Приложение", "Meshify")
             SettingsRow("Версия", "1.0")
