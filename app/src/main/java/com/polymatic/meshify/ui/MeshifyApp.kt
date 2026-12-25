@@ -12,10 +12,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,12 +30,17 @@ import androidx.compose.ui.unit.dp
 import com.polymatic.meshify.mesh.*
 import com.polymatic.meshify.ui.screens.*
 
-private enum class Tab(val russianLabel: String, val englishLabel: String, val icon: ImageVector) {
-    Contacts("Контакты", "Contacts", Icons.Rounded.People),
-    Channels("Каналы", "Channels", Icons.Rounded.Forum),
-    Messages("Чаты", "Chats", Icons.Rounded.ChatBubbleOutline),
-    Map("Карта", "Map", Icons.Rounded.Map),
-    Settings("Настройки", "Settings", Icons.Rounded.Settings),
+private enum class Tab(
+    val russianLabel: String,
+    val englishLabel: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+) {
+    Contacts("Контакты", "Contacts", Icons.Rounded.People, Icons.Outlined.People),
+    Channels("Каналы", "Channels", Icons.Rounded.Forum, Icons.Outlined.Forum),
+    Messages("Чаты", "Chats", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline),
+    Map("Карта", "Map", Icons.Rounded.Map, Icons.Outlined.Map),
+    Settings("Настройки", "Settings", Icons.Rounded.Settings, Icons.Outlined.Settings),
 }
 
 @Composable fun MeshifyApp(
@@ -69,6 +76,7 @@ private enum class Tab(val russianLabel: String, val englishLabel: String, val i
     onSetChatSort: (ChatSort) -> Unit,
 ) {
     var showDebugLog by remember { mutableStateOf(false) }
+    val homeState = rememberSaveableStateHolder()
     CompositionLocalProvider(LocalLanguageTag provides state.theme.languageTag) {
     MeshifyTheme(state.theme.darkMode, state.theme.useMonet) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -107,7 +115,9 @@ private enum class Tab(val russianLabel: String, val englishLabel: String, val i
                     )
                     }
                     AppDestination.Home -> {
-                    ConnectedShell(state, onDisconnect, onClearDebugLog, showDebugLog, { showDebugLog = it }, onOpenChat, onOpenChannel, onAddChannel, onDeleteChannel, onToggleChannelPinned, onMoveChannel, onSetChannelSort, onSetTextCompression, onMonetChanged, onDarkModeChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onRequestLocation, onSetContactSort, onSetChatSort)
+                        homeState.SaveableStateProvider("home") {
+                            ConnectedShell(state, onDisconnect, onClearDebugLog, showDebugLog, { showDebugLog = it }, onOpenChat, onOpenChannel, onAddChannel, onDeleteChannel, onToggleChannelPinned, onMoveChannel, onSetChannelSort, onSetTextCompression, onMonetChanged, onDarkModeChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onRequestLocation, onSetContactSort, onSetChatSort)
+                        }
                     }
                     AppDestination.Scanner -> {
                     ScannerScreen(state, onRequestPermissions, onToggleScan, onConnect, onConnectByAddress, onRemoveRecentMac, { showDebugLog = true })
@@ -132,54 +142,86 @@ private sealed interface AppDestination {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun ConnectedShell(state: MeshUiState, onDisconnect: () -> Unit, onClearDebugLog: () -> Unit, showDebugLog: Boolean, setShowDebug: (Boolean) -> Unit, onOpenChat: (Contact) -> Unit, onOpenChannel: (Channel) -> Unit, onAddChannel: (Int, String, String) -> Unit, onDeleteChannel: (Int) -> Unit, onToggleChannelPinned: (Int) -> Unit, onMoveChannel: (Int, Int) -> Unit, onSetChannelSort: (ChannelSort) -> Unit, onSetTextCompression: (TextCompressionMode) -> Unit, onMonetChanged: (Boolean) -> Unit, onDarkModeChanged: (Boolean) -> Unit, onLanguageChanged: (String) -> Unit, onSetNodeName: (String) -> Unit, onSendSelfAdvert: (Boolean) -> Unit, onSetRadioSettings: (Int, Int, Int, Int, Int) -> Unit, onRequestLocation: (() -> Unit) -> Unit, onSetContactSort: (ContactSort) -> Unit, onSetChatSort: (ChatSort) -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val tabState = rememberSaveableStateHolder()
     BackHandler(enabled = tab != 0) { tab = 0 }
-    Scaffold(
-        bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 3.dp,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                Tab.entries.forEachIndexed { i, t ->
-                    val unread = when (t) {
-                        Tab.Channels -> state.channelUnread.values.sum()
-                        Tab.Messages -> state.contactUnread.values.sum()
-                        else -> 0
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 840.dp
+        Scaffold(
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                        Tab.entries.forEachIndexed { index, destination ->
+                            val selected = tab == index
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { tab = index },
+                                icon = { DestinationIcon(destination, selected, state) },
+                                label = { DestinationLabel(destination, selected) },
+                            )
+                        }
                     }
-                    NavigationBarItem(
-                        selected = tab == i,
-                        onClick = { tab = i },
-                        icon = { BadgedBox(badge = { if (unread > 0) Badge { Text(unreadBadgeText(unread)) } }) { Icon(t.icon, null) } },
-                        label = { Text(uiText(t.russianLabel, t.englishLabel), maxLines = 1) },
-                        alwaysShowLabel = false,
-                    )
                 }
-                }
-            }
-        }
-    ) { padding ->
-        AnimatedContent(
-            targetState = tab,
-            modifier = Modifier.padding(padding).fillMaxSize(),
-            transitionSpec = {
-                fadeIn(spring(dampingRatio = 1f, stiffness = 1600f)) togetherWith
-                    fadeOut(spring(dampingRatio = 1f, stiffness = 1600f))
             },
-            label = "tab content",
-        ) { selectedTab ->
-            when (Tab.entries[selectedTab]) {
-                Tab.Contacts -> ContactsTab(state, onOpenChat, onSetContactSort)
-                Tab.Channels -> ChannelsTab(state, onOpenChannel, onAddChannel, onDeleteChannel, onToggleChannelPinned, onMoveChannel, onSetChannelSort)
-                Tab.Messages -> MessagesTab(state, onOpenChat, onSetChatSort)
-                Tab.Map -> NodeMapScreen(state, onOpenChat, onRequestLocation)
-                Tab.Settings -> SettingsTab(state, onDisconnect, onClearDebugLog, { setShowDebug(true) }, onMonetChanged, onDarkModeChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onSetTextCompression)
+        ) { padding ->
+            Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                if (useRail) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                        Tab.entries.forEachIndexed { index, destination ->
+                            val selected = tab == index
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { tab = index },
+                                icon = { DestinationIcon(destination, selected, state) },
+                                label = { DestinationLabel(destination, selected) },
+                            )
+                        }
+                    }
+                }
+                AnimatedContent(
+                    targetState = tab,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    transitionSpec = {
+                        fadeIn(spring(dampingRatio = 1f, stiffness = 1600f)) togetherWith
+                            fadeOut(spring(dampingRatio = 1f, stiffness = 1600f))
+                    },
+                    label = "tab content",
+                ) { selectedTab ->
+                    tabState.SaveableStateProvider(Tab.entries[selectedTab].name) {
+                        when (Tab.entries[selectedTab]) {
+                            Tab.Contacts -> ContactsTab(state, onOpenChat, onSetContactSort)
+                            Tab.Channels -> ChannelsTab(state, onOpenChannel, onAddChannel, onDeleteChannel, onToggleChannelPinned, onMoveChannel, onSetChannelSort)
+                            Tab.Messages -> MessagesTab(state, onOpenChat, onSetChatSort)
+                            Tab.Map -> NodeMapScreen(state, onOpenChat, onRequestLocation)
+                            Tab.Settings -> SettingsTab(state, onDisconnect, onClearDebugLog, { setShowDebug(true) }, onMonetChanged, onDarkModeChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onSetTextCompression)
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun DestinationIcon(destination: Tab, selected: Boolean, state: MeshUiState) {
+    val unread = when (destination) {
+        Tab.Channels -> state.channelUnread.values.sum()
+        Tab.Messages -> state.contactUnread.values.sum()
+        else -> 0
+    }
+    BadgedBox(badge = { if (unread > 0) Badge { Text(unreadBadgeText(unread)) } }) {
+        Icon(if (selected) destination.selectedIcon else destination.unselectedIcon, null)
+    }
+}
+
+@Composable
+private fun DestinationLabel(destination: Tab, selected: Boolean) {
+    Text(
+        uiText(destination.russianLabel, destination.englishLabel),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toString()
