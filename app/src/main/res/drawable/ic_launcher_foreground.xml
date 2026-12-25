@@ -1,22 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Connections between Meshify peers. -->
+    <path
+        android:fillColor="#D4E3FF"
+        android:pathData="M54,33C63,25 78,30 78,43C78,48 76,51 74,54C82,63 77,78 65,78C60,78 57,76 54,74C45,82 30,77 30,65C30,60 32,57 34,54C26,45 31,30 43,30C48,30 51,31 54,33Z" />
     <path
         android:fillColor="#00000000"
-        android:pathData="M36,40L54,54L72,39M36,40L40,70L54,54L69,70L72,39"
-        android:strokeColor="#58E6D2"
-        android:strokeWidth="3"
+        android:pathData="M41,43L54,54L67,43M54,54L41,65M54,54L67,65"
+        android:strokeColor="#001C3A"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <!-- Outer peers. -->
-    <path android:fillColor="#58E6D2" android:pathData="M36,32a8,8 0,1 0,0.01,0" />
-    <path android:fillColor="#58E6D2" android:pathData="M72,31a8,8 0,1 0,0.01,0" />
-    <path android:fillColor="#58E6D2" android:pathData="M40,62a8,8 0,1 0,0.01,0" />
-    <path android:fillColor="#58E6D2" android:pathData="M69,62a8,8 0,1 0,0.01,0" />
-    <!-- Active hub. -->
-    <path android:fillColor="#E8FFFB" android:pathData="M54,42a12,12 0,1 0,0.01,0" />
-    <path android:fillColor="#16B8A6" android:pathData="M54,47a7,7 0,1 0,0.01,0" />
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.5" />
+    <path
+        android:fillColor="#001C3A"
+        android:pathData="M36.5,43a4.5,4.5 0,1 0,9 0a4.5,4.5 0,1 0,-9 0ZM62.5,43a4.5,4.5 0,1 0,9 0a4.5,4.5 0,1 0,-9 0ZM36.5,65a4.5,4.5 0,1 0,9 0a4.5,4.5 0,1 0,-9 0ZM62.5,65a4.5,4.5 0,1 0,9 0a4.5,4.5 0,1 0,-9 0ZM46,54a8,8 0,1 0,16 0a8,8 0,1 0,-16 0Z" />
+    <path
+        android:fillColor="#C5EBD7"
+        android:pathData="M50,54a4,4 0,1 0,8 0a4,4 0,1 0,-8 0Z" />
 </vector>
