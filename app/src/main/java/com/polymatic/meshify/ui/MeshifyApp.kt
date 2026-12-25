@@ -234,7 +234,7 @@ private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toStr
     var showSortMenu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Column { Text(state.node.name ?: "MeshCore", fontWeight = FontWeight.Bold); Text(state.node.model ?: "Подключено", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+            title = { Text(uiText("Контакты", "Contacts")) },
             actions = {
                 Box {
                     IconButton(onClick = { showSortMenu = true }) { Icon(Icons.Rounded.Sort, "Сортировка контактов") }
@@ -256,7 +256,12 @@ private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toStr
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item { NodeSummary(state.node, state.contacts.size) }
-            item { Text(if (state.isSyncingContacts) "Синхронизация контактов…" else "Контакты · ${state.contacts.size}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)) }
+            if (state.isSyncingContacts) {
+                item {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(uiText("Синхронизация контактов…", "Syncing contacts…"), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
             if (!state.isSyncingContacts && state.contacts.isEmpty()) item { EmptyMsg(Icons.Rounded.PeopleOutline, "Контактов пока нет", "Нода добавит контакты, когда услышит их.") }
             items(state.contacts, key = { it.publicKey }) { ContactCard(it, onOpenChat) { selectedContact = it } }
         }
@@ -273,21 +278,58 @@ private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toStr
     }
 }
 
-@Composable private fun NodeSummary(node: NodeInfo, count: Int) {
-    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(topStart = 32.dp, topEnd = 20.dp, bottomEnd = 32.dp, bottomStart = 20.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Hub, null, Modifier.size(32.dp)); Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) { Text(node.firmware ?: "Нода готова", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("Известных нод: $count", style = MaterialTheme.typography.bodyMedium) }
-            node.batteryMv?.let { AssistChip(onClick = {}, label = { Text("${it / 1000.0} V") }, leadingIcon = { Icon(Icons.Rounded.BatteryFull, null) }) }
+@Composable
+private fun NodeSummary(node: NodeInfo, count: Int) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.primaryContainer, shape = RoundedCornerShape(32.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Hub, null, Modifier.size(32.dp))
+                Text(
+                    node.name ?: "MeshCore",
+                    style = emphasizedHeadline,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                node.firmware ?: uiText("Нода готова", "Node ready"),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    uiText("Известных нод: $count", "Known nodes: $count"),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                node.batteryMv?.let { voltage ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.BatteryFull, uiText("Батарея", "Battery"), Modifier.size(18.dp))
+                        Text("${voltage / 1000.0} V", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable private fun ContactCard(c: Contact, onOpenChat: (Contact) -> Unit, onShowInfo: (Contact) -> Unit) {
-    val accent = if (c.type == ContactType.Chat) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+    val colors = MaterialTheme.colorScheme
+    val isChat = c.type == ContactType.Chat
+    val avatarColor = if (isChat) colors.primaryContainer else colors.secondaryContainer
+    val avatarContent = if (isChat) colors.onPrimaryContainer else colors.onSecondaryContainer
     val icon = when (c.type) { ContactType.Chat -> Icons.Rounded.Person; ContactType.Repeater -> Icons.Rounded.CellTower; ContactType.Room -> Icons.Rounded.Forum; ContactType.Sensor -> Icons.Rounded.Sensors }
-    ElevatedCard(onClick = { if (c.type == ContactType.Chat) onOpenChat(c) }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomEnd = 28.dp, bottomStart = 16.dp)) { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(accent.copy(alpha = .2f)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = accent) }; Spacer(Modifier.width(14.dp))
+    Card(onClick = { if (isChat) onOpenChat(c) else onShowInfo(c) }) { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(avatarColor), contentAlignment = Alignment.Center) { Icon(icon, null, tint = avatarContent) }; Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text(c.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); if (c.favorite) { Spacer(Modifier.width(5.dp)); Icon(Icons.Rounded.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp)) } }
             Text("${c.type.label} · ${contactRouteLabel(c.hops)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -316,16 +358,19 @@ private fun contactRouteLabel(hops: Int) = when {
 @Composable private fun ScannerScreen(state: MeshUiState, onPerms: () -> Unit, onToggle: () -> Unit, onConnect: (BleDevice) -> Unit, onConnectAddr: (String) -> Unit, onRemoveRecent: (String) -> Unit, showDebug: () -> Unit) {
     val isScanning = state.connection is BleState.Scanning
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Meshify", fontWeight = FontWeight.Bold) }, actions = { IconButton(onClick = showDebug) { Icon(Icons.Rounded.BugReport, "Журнал") } }) },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { if (isScanning) onToggle() else onPerms() }, containerColor = if (isScanning) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer) {
-                if (isScanning) { ExpressiveLoadingIndicator(Modifier.size(22.dp)); Spacer(Modifier.width(10.dp)); Text("Стоп") }
-                else { Icon(Icons.Rounded.BluetoothSearching, null); Spacer(Modifier.width(10.dp)); Text("Сканировать") }
-            }
-        }
+        topBar = {
+            TopAppBar(
+                title = { Text("Meshify") },
+                actions = {
+                    IconButton(onClick = showDebug) {
+                        Icon(Icons.Rounded.BugReport, uiText("Журнал BLE", "BLE log"))
+                    }
+                },
+            )
+        },
     ) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { StatusCard(state.connection) }
+            item { StatusCard(state.connection, if (isScanning) onToggle else onPerms) }
             item { ManualConnectCard(state.recentMacs, onConnectAddr, onRemoveRecent) }
             val mesh = state.devices.filter { it.isMeshCore }; val other = state.devices.filter { !it.isMeshCore }
             if (mesh.isNotEmpty()) { item { Text("Ноды MeshCore · ${mesh.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) }; items(mesh, key = { it.address }) { DeviceCard(it, onConnect) } }
@@ -335,22 +380,54 @@ private fun contactRouteLabel(hops: Int) = when {
     }
 }
 
-@Composable private fun StatusCard(s: BleState) {
-    val (text, color) = when (s) { BleState.Scanning -> "Searching…" to MaterialTheme.colorScheme.primaryContainer; is BleState.Connecting -> "Connecting to ${s.name}…" to MaterialTheme.colorScheme.secondaryContainer; is BleState.Failed -> s.reason to MaterialTheme.colorScheme.errorContainer; else -> "Ready to discover a MeshCore node" to MaterialTheme.colorScheme.secondaryContainer }
-    Surface(color = color, shape = RoundedCornerShape(28.dp)) { Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (s is BleState.Scanning) ExpressiveLoadingIndicator(Modifier.size(24.dp)) else Icon(if (s is BleState.Failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Bluetooth, null)
-        Spacer(Modifier.width(14.dp)); Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    } }
+@Composable
+private fun StatusCard(state: BleState, onScan: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val scanning = state is BleState.Scanning
+    val connecting = state is BleState.Connecting
+    val failed = state is BleState.Failed
+    val status = when (state) {
+        BleState.Scanning -> uiText("Ищем устройства поблизости", "Looking for nearby devices")
+        is BleState.Connecting -> uiText("Подключаемся к ${state.name}…", "Connecting to ${state.name}…")
+        is BleState.Failed -> state.reason
+        else -> uiText("Включите Bluetooth на ноде и начните поиск", "Enable Bluetooth on your node and start scanning")
+    }
+    Surface(
+        color = if (failed) colors.errorContainer else colors.primaryContainer,
+        shape = RoundedCornerShape(32.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                if (failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Bluetooth,
+                contentDescription = null,
+                modifier = Modifier.size(32.dp),
+            )
+            Text(uiText("Подключение к MeshCore", "Connect to MeshCore"), style = emphasizedHeadline)
+            Text(status, style = MaterialTheme.typography.bodyMedium)
+            if (scanning || connecting) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Button(onClick = onScan, enabled = !connecting) {
+                Icon(if (scanning) Icons.Rounded.Stop else Icons.Rounded.BluetoothSearching, null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (scanning) uiText("Остановить поиск", "Stop scan") else uiText("Найти устройства", "Scan for devices"),
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
 }
 
 @Composable private fun ManualConnectCard(recentMacs: List<RecentMac>, onConnect: (String) -> Unit, onRemove: (String) -> Unit) {
     var address by rememberSaveable { mutableStateOf("") }
-    ElevatedCard(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomEnd = 28.dp, bottomStart = 16.dp)) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Прямое подключение", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = address, onValueChange = { address = it.uppercase().filter { c -> c in "0123456789ABCDEF:" } }, modifier = Modifier.weight(1f), placeholder = { Text("AA:BB:CC:DD:EE:FF", fontFamily = FontFamily.Monospace) }, textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace), singleLine = true, shape = RoundedCornerShape(16.dp))
-                FilledTonalButton(onClick = { onConnect(address) }, enabled = address.length >= 17) { Icon(Icons.Rounded.Link, null); Spacer(Modifier.width(6.dp)); Text("Подключиться") }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = address, onValueChange = { address = it.uppercase().filter { c -> c in "0123456789ABCDEF:" } }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("AA:BB:CC:DD:EE:FF", fontFamily = FontFamily.Monospace) }, label = { Text(uiText("MAC-адрес", "MAC address")) }, textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace), singleLine = true)
+                FilledTonalButton(onClick = { onConnect(address) }, enabled = address.length >= 17, modifier = Modifier.align(Alignment.End)) { Icon(Icons.Rounded.Link, null); Spacer(Modifier.width(6.dp)); Text("Подключиться") }
             }
             if (recentMacs.isNotEmpty()) {
                 Text("Недавние", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -366,7 +443,7 @@ private fun contactRouteLabel(hops: Int) = when {
 }
 
 @Composable private fun DeviceCard(d: BleDevice, connect: (BleDevice) -> Unit) {
-    ElevatedCard(onClick = { connect(d) }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 16.dp, bottomEnd = 28.dp, bottomStart = 16.dp)) { Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+    Card(onClick = { connect(d) }) { Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
         SignalIcon(d.rssi, d.isMeshCore); Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) { Text(d.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${d.address}  ·  ${d.rssi} dBm", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(when { d.hasNordicUart && d.hasKnownName -> "MeshCore · NUS"; d.hasNordicUart -> "NUS advertised"; d.hasKnownName -> "Known MeshCore firmware"; else -> "BLE device · tap to try" }, style = MaterialTheme.typography.labelSmall, color = if (d.isMeshCore) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -377,10 +454,6 @@ private fun contactRouteLabel(hops: Int) = when {
 @Composable private fun SignalIcon(rssi: Int, mesh: Boolean) {
     val c = when { rssi >= -60 -> MaterialTheme.colorScheme.primary; rssi >= -75 -> MaterialTheme.colorScheme.secondary; else -> MaterialTheme.colorScheme.error }
     Box(Modifier.size(44.dp).clip(CircleShape).background(c.copy(alpha = .16f)), contentAlignment = Alignment.Center) { Icon(if (mesh) Icons.Rounded.Router else Icons.Rounded.NetworkCell, null, tint = c) }
-}
-
-@Composable private fun ExpressiveLoadingIndicator(modifier: Modifier = Modifier) {
-    CircularProgressIndicator(modifier, strokeWidth = 2.dp)
 }
 
 // ── Shared ──────────────────────────────────────────────────────────────────
