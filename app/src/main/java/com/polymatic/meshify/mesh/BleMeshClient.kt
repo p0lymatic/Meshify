@@ -101,19 +101,23 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
     // ── GATT callback ──────────────────────────────────────────────────────
 
     private val callback = object : BluetoothGattCallback() {
-        override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+        override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) = onCurrentGatt(gatt) {
             BleDebugLog.add("GATT state address=${gatt.device.address} status=$status newState=$newState")
             if (!hasConnectPermission()) {
                 _state.value = BleState.Failed("Bluetooth permission was revoked")
-                return
+                return@onCurrentGatt
             }
             try {
                 if (status != BluetoothGatt.GATT_SUCCESS || newState != BluetoothProfile.STATE_CONNECTED) {
                     _state.value = BleState.Failed("Connection failed ($status)")
+                    this@BleMeshClient.gatt = null
+                    rx = null
+                    handler.removeCallbacksAndMessages(null)
+                    writeQueue.clear()
+                    writeInFlight = false
                     gatt.close()
-                    return
+                    return@onCurrentGatt
                 }
-                this@BleMeshClient.gatt = gatt
                 serviceDiscoveryStarted = false
                 if (!gatt.requestMtu(185)) {
                     BleDebugLog.add("MTU request was rejected; using the default MTU")
@@ -130,35 +134,35 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
                 _state.value = BleState.Failed("Bluetooth permission was revoked")
             }
         }
-        override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+        override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) = onCurrentGatt(gatt) {
             mtuFallback?.let(handler::removeCallbacks)
             mtuFallback = null
             BleDebugLog.add("MTU negotiated=$mtu status=$status")
             discoverServices(gatt)
         }
-        override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+        override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) = onCurrentGatt(gatt) {
             BleDebugLog.add("Services discovered status=$status: ${gatt.services.joinToString { it.uuid.toString() }}")
             val service = gatt.getService(NUS_SERVICE)
             rx = service?.getCharacteristic(NUS_RX)
             val tx = service?.getCharacteristic(NUS_TX)
-            if (status != BluetoothGatt.GATT_SUCCESS || rx == null || tx == null) { _state.value = BleState.Failed("Nordic UART service not found"); BleDebugLog.add("NUS missing. Expected service=$NUS_SERVICE"); return }
+            if (status != BluetoothGatt.GATT_SUCCESS || rx == null || tx == null) { _state.value = BleState.Failed("Nordic UART service not found"); BleDebugLog.add("NUS missing. Expected service=$NUS_SERVICE"); return@onCurrentGatt }
             if (!hasConnectPermission()) {
                 _state.value = BleState.Failed("Bluetooth permission was revoked")
-                return
+                return@onCurrentGatt
             }
             try {
                 gatt.setCharacteristicNotification(tx, true)
                 tx.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                 tx.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                 val cccd = tx.getDescriptor(CCCD)
-                if (cccd == null) { _state.value = BleState.Failed("Notifications unavailable"); return }
+                if (cccd == null) { _state.value = BleState.Failed("Notifications unavailable"); return@onCurrentGatt }
                 cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                 gatt.writeDescriptor(cccd)
             } catch (_: SecurityException) {
                 _state.value = BleState.Failed("Bluetooth permission was revoked")
             }
         }
-        override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+        override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) = onCurrentGatt(gatt) {
             BleDebugLog.add("Descriptor write ${descriptor.uuid} status=$status")
             if (descriptor.uuid == CCCD && status == BluetoothGatt.GATT_SUCCESS) {
                 val displayName = if (hasConnectPermission()) {
@@ -167,8 +171,18 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
                 _state.value = BleState.Connected(displayName ?: gatt.device.address)
             }
         }
-        @Deprecated("Deprecated in Java") override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) { characteristic.value?.also { receive(it) } }
-        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) = receive(value)
+        @Deprecated("Deprecated in Java")
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            characteristic.value?.let { receive(gatt, it) }
+        }
+
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+            receive(gatt, value)
+        }
+    }
+
+    private fun onCurrentGatt(connection: BluetoothGatt, action: () -> Unit) {
+        handler.post { if (connection === gatt) action() }
     }
 
     @SuppressLint("MissingPermission")
@@ -256,6 +270,7 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
 
     @SuppressLint("MissingPermission")
     fun connect(device: BleDevice) {
+        if (gatt != null) disconnect()
         stopScan("connecting")
         _state.value = BleState.Connecting(device.name)
         BleDebugLog.add("Connecting to ${device.address} '${device.name}', NUS=${device.hasNordicUart} knownName=${device.hasKnownName}")
@@ -267,6 +282,7 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
         val mac = address.trim().uppercase()
         if (!BluetoothAdapter.checkBluetoothAddress(mac)) { _state.value = BleState.Failed("Invalid MAC address: $mac"); BleDebugLog.add("Connect refused: invalid MAC '$mac'"); return }
         if (adapter?.isEnabled != true) { _state.value = BleState.Failed("Turn on Bluetooth"); BleDebugLog.add("Connect refused: Bluetooth adapter disabled"); return }
+        if (gatt != null) disconnect()
         stopScan("manual connect")
         val device = adapter!!.getRemoteDevice(mac)
         _state.value = BleState.Connecting(device.name ?: mac)
@@ -323,7 +339,13 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
 
     // ── Internal helpers ───────────────────────────────────────────────────
 
-    private fun receive(value: ByteArray) { BleDebugLog.add("RX ${value.hex()}"); onFrame(value) }
+    private fun receive(connection: BluetoothGatt, value: ByteArray) {
+        val frame = value.copyOf()
+        onCurrentGatt(connection) {
+            BleDebugLog.add("RX ${frame.hex()}")
+            onFrame(frame)
+        }
+    }
     private fun hasConnectPermission(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
     private fun ByteArray.hex() = joinToString(" ") { "%02X".format(it) }
