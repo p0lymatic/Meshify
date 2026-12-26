@@ -554,22 +554,22 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
             enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
             exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
         ) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = address, onValueChange = { address = it.uppercase().filter { c -> c in "0123456789ABCDEF:" } }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("AA:BB:CC:DD:EE:FF", fontFamily = FontFamily.Monospace) }, label = { Text(uiText("MAC-адрес", "MAC address")) }, textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace), singleLine = true)
-                FilledTonalButton(onClick = { onConnect(address) }, enabled = address.length >= 17, modifier = Modifier.align(Alignment.End)) { Icon(Icons.Rounded.Link, null); Spacer(Modifier.width(6.dp)); Text("Подключиться") }
-            }
-            if (recentMacs.isNotEmpty()) {
-                Text("Недавние", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(recentMacs, key = { it.address }) { mac ->
-                        InputChip(selected = false, onClick = { onConnect(mac.address) }, label = { Text(mac.name.ifBlank { mac.address }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            trailingIcon = { Icon(Icons.Rounded.Close, "Удалить", Modifier.size(16.dp).clickable { onRemove(mac.address) }) })
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = address, onValueChange = { address = it.uppercase().filter { c -> c in "0123456789ABCDEF:" } }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("AA:BB:CC:DD:EE:FF", fontFamily = FontFamily.Monospace) }, label = { Text(uiText("MAC-адрес", "MAC address")) }, textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace), singleLine = true)
+                    FilledTonalButton(onClick = { onConnect(address) }, enabled = address.length >= 17, modifier = Modifier.align(Alignment.End)) { Icon(Icons.Rounded.Link, null); Spacer(Modifier.width(6.dp)); Text("Подключиться") }
+                }
+                if (recentMacs.isNotEmpty()) {
+                    Text("Недавние", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(recentMacs, key = { it.address }) { mac ->
+                            InputChip(selected = false, onClick = { onConnect(mac.address) }, label = { Text(mac.name.ifBlank { mac.address }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                trailingIcon = { Icon(Icons.Rounded.Close, "Удалить", Modifier.size(16.dp).clickable { onRemove(mac.address) }) })
+                        }
                     }
                 }
             }
         }
-    }
     }
 }
 

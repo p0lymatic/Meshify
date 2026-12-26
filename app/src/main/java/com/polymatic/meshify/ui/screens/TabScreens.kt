@@ -44,7 +44,6 @@ import com.polymatic.meshify.mesh.TextCompressionMode
 import com.polymatic.meshify.ui.MeshUiState
 import com.polymatic.meshify.ui.ChatSort
 import com.polymatic.meshify.ui.ChannelSort
-import com.polymatic.meshify.ui.emphasizedHeadline
 import com.polymatic.meshify.ui.uiText
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -81,19 +80,19 @@ fun ChannelsTab(
                 title = { Text(uiText("Каналы", "Channels")) },
                 scrollBehavior = scrollBehavior,
                 actions = {
-                Box {
-                    IconButton(onClick = { showSortMenu = true }) { Icon(Icons.Rounded.Sort, uiText("Сортировка каналов", "Sort channels")) }
-                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                        ChannelSort.entries.forEach { sort ->
-                            DropdownMenuItem(
-                                text = { Text(channelSortLabel(sort)) },
-                                onClick = { onSetChannelSort(sort); showSortMenu = false },
-                                leadingIcon = { Icon(channelSortIcon(sort), null) },
-                                trailingIcon = { if (state.channelSort == sort) Icon(Icons.Rounded.Check, null) },
-                            )
+                    Box {
+                        IconButton(onClick = { showSortMenu = true }) { Icon(Icons.Rounded.Sort, uiText("Сортировка каналов", "Sort channels")) }
+                        DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                            ChannelSort.entries.forEach { sort ->
+                                DropdownMenuItem(
+                                    text = { Text(channelSortLabel(sort)) },
+                                    onClick = { onSetChannelSort(sort); showSortMenu = false },
+                                    leadingIcon = { Icon(channelSortIcon(sort), null) },
+                                    trailingIcon = { if (state.channelSort == sort) Icon(Icons.Rounded.Check, null) },
+                                )
+                            }
                         }
                     }
-                }
                 },
             )
         },
@@ -524,7 +523,7 @@ private fun SettingsGroup(title: String, icon: ImageVector, content: @Composable
         Surface(
             onClick = { expanded = !expanded },
             shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.secondaryContainer,
+            color = if (expanded) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(16.dp),
