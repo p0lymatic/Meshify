@@ -147,6 +147,13 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch { client.devices.collect { devices -> _state.update { it.copy(devices = devices) } } }
         viewModelScope.launch { BleDebugLog.entries.collect { entries -> _state.update { it.copy(debugLog = entries) } } }
+
+        val startupState = _state.value
+        val lastNode = startupState.recentMacs.firstOrNull()
+        if (lastNode != null && !startupState.setupAfterFlash && client.hasConnectPermission()) {
+            prepareNodeConnection(lastNode.address)
+            client.connectByAddress(lastNode.address)
+        }
     }
 
     // ── Public API ─────────────────────────────────────────────────────────
