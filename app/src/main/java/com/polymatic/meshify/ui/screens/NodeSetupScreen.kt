@@ -152,12 +152,7 @@ internal fun NodeSetupScreen(
                 Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    uiText("Шаг $step из 4", "Step $step of 4"),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LinearWavyProgressIndicator(progress = { step / 4f }, modifier = Modifier.fillMaxWidth())
+                com.polymatic.meshify.ui.SetupProgress(step)
                 AnimatedContent(
                     targetState = step,
                     modifier = Modifier.weight(1f, fill = false),
@@ -193,7 +188,11 @@ internal fun NodeSetupScreen(
                         }
                         Surface(
                             shape = RoundedCornerShape(28.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = when (currentStep) {
+                                2 -> MaterialTheme.colorScheme.secondaryContainer
+                                3 -> MaterialTheme.colorScheme.tertiaryContainer
+                                else -> MaterialTheme.colorScheme.primaryContainer
+                            },
                         ) {
                             Column(
                                 Modifier.fillMaxWidth().padding(16.dp),

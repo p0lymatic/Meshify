@@ -480,7 +480,7 @@ private fun contactRouteLabel(hops: Int) = when {
     val showWelcome = !welcomeSeen && state.recentMacs.isEmpty() && !state.setupAfterFlash
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (!showWelcome) TopAppBar(
                 title = { Text(if (showSetup) uiText("Настройка ноды", "Node setup") else "Meshify") },
                 actions = {
                     IconButton(onClick = onOpenFirmwareFlasher) {
@@ -501,10 +501,10 @@ private fun contactRouteLabel(hops: Int) = when {
                 label = "Welcome to Meshify",
             ) { welcome ->
                 if (welcome) {
-                    SetupWelcome {
+                    Box(Modifier.systemBarsPadding(), contentAlignment = Alignment.Center) { SetupWelcome {
                         preferences.edit().putBoolean("started", true).apply()
                         welcomeSeen = true
-                    }
+                    } }
                 } else LazyColumn(
                     Modifier.widthIn(max = 720.dp).fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
@@ -512,8 +512,7 @@ private fun contactRouteLabel(hops: Int) = when {
                 ) {
                     if (showSetup) item(key = "setup") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(uiText("Шаг 1 из 4", "Step 1 of 4"), style = MaterialTheme.typography.labelLarge)
-                            LinearWavyProgressIndicator(progress = { 0.25f }, modifier = Modifier.fillMaxWidth())
+                            SetupProgress(1)
                             Text(uiText("Подключите ноду", "Connect your node"), style = MaterialTheme.typography.headlineSmall)
                             if (state.setupAfterFlash) {
                                 Text(
