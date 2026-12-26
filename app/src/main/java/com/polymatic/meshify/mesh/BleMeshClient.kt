@@ -16,6 +16,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
+// Prefer acknowledged writes. MeshCore ESP32 and RP2040 only advertise PROPERTY_WRITE.
+internal fun nusWriteType(properties: Int): Int? = when {
+    properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0 ->
+        BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+    properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0 ->
+        BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+    else -> null
+}
+
 data class BleDevice(
     val name: String,
     val address: String,
@@ -52,6 +61,11 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
     private var scanTimeoutMs = 10_000L
     private val writeQueue = ArrayDeque<ByteArray>()
     private var writeInFlight = false
+    private var awaitingWriteResponse = false
+    private val writeResponseTimeout = Runnable {
+        disconnect()
+        _state.value = BleState.Failed("Bluetooth write was not acknowledged")
+    }
     private var serviceDiscoveryStarted = false
     private var mtuFallback: Runnable? = null
     private val stopScanTask = Runnable { stopScan("${scanTimeoutMs / 1000}s timeout"); _state.value = BleState.Idle }
@@ -115,6 +129,7 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
                     handler.removeCallbacksAndMessages(null)
                     writeQueue.clear()
                     writeInFlight = false
+                    awaitingWriteResponse = false
                     gatt.close()
                     return@onCurrentGatt
                 }
@@ -146,6 +161,10 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
             rx = service?.getCharacteristic(NUS_RX)
             val tx = service?.getCharacteristic(NUS_TX)
             if (status != BluetoothGatt.GATT_SUCCESS || rx == null || tx == null) { _state.value = BleState.Failed("Nordic UART service not found"); BleDebugLog.add("NUS missing. Expected service=$NUS_SERVICE"); return@onCurrentGatt }
+            if (nusWriteType(rx?.properties ?: 0) == null) {
+                _state.value = BleState.Failed("Nordic UART RX is not writable")
+                return@onCurrentGatt
+            }
             if (!hasConnectPermission()) {
                 _state.value = BleState.Failed("Bluetooth permission was revoked")
                 return@onCurrentGatt
@@ -171,6 +190,15 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
                 _state.value = BleState.Connected(displayName ?: gatt.device.address)
             }
         }
+        override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) =
+            onCurrentGatt(gatt) {
+                if (characteristic.uuid != NUS_RX || !awaitingWriteResponse) return@onCurrentGatt
+                handler.removeCallbacks(writeResponseTimeout)
+                awaitingWriteResponse = false
+                if (status != BluetoothGatt.GATT_SUCCESS) BleDebugLog.add("NUS write rejected by peer: status=$status")
+                finishWrite()
+            }
+
         @Deprecated("Deprecated in Java")
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
             characteristic.value?.let { receive(gatt, it) }
@@ -306,18 +334,36 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
             writeQueue.clear()
             return
         }
+        val connection = gatt ?: return
+        val writeType = nusWriteType(characteristic.properties) ?: return
         val frame = writeQueue.removeFirstOrNull() ?: return
+        val withResponse = writeType == BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         writeInFlight = true
-        try {
-            characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-            characteristic.value = frame
-            val written = gatt?.writeCharacteristic(characteristic)
-            BleDebugLog.add("TX ${frame.hex()} accepted=$written queue=${writeQueue.size}")
+        val accepted = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val status = connection.writeCharacteristic(characteristic, frame, writeType)
+                if (status != BluetoothStatusCodes.SUCCESS) BleDebugLog.add("NUS write could not start: status=$status")
+                status == BluetoothStatusCodes.SUCCESS
+            } else {
+                characteristic.writeType = writeType
+                characteristic.value = frame
+                connection.writeCharacteristic(characteristic)
+            }
         } catch (_: SecurityException) {
             BleDebugLog.add("TX failed: Bluetooth permission was revoked")
+            false
         }
-        // MeshCore NUS firmware and Android's GATT stack need a small gap even
-        // for WRITE_TYPE_NO_RESPONSE; without it a contact request is dropped.
+        BleDebugLog.add("TX ${frame.hex()} accepted=$accepted withResponse=$withResponse queue=${writeQueue.size}")
+        if (accepted && withResponse) {
+            awaitingWriteResponse = true
+            handler.postDelayed(writeResponseTimeout, 4_000L)
+        } else {
+            finishWrite()
+        }
+    }
+
+    private fun finishWrite() {
+        // Keep the existing pacing even after the ATT response so firmware can drain its RX queue.
         handler.postDelayed({
             writeInFlight = false
             drainWriteQueue()
@@ -330,6 +376,7 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
         handler.removeCallbacksAndMessages(null)
         writeQueue.clear()
         writeInFlight = false
+        awaitingWriteResponse = false
         serviceDiscoveryStarted = false
         mtuFallback = null
         gatt?.disconnect(); gatt?.close(); gatt = null; rx = null
