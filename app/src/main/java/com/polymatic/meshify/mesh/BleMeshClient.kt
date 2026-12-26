@@ -66,6 +66,12 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
         disconnect()
         _state.value = BleState.Failed("Bluetooth write was not acknowledged")
     }
+    private val addressConnectionTimeout = Runnable {
+        if (_state.value is BleState.Connecting) {
+            disconnect()
+            _state.value = BleState.Failed("Bluetooth connection timed out")
+        }
+    }
     private var serviceDiscoveryStarted = false
     private var mtuFallback: Runnable? = null
     private val stopScanTask = Runnable { stopScan("${scanTimeoutMs / 1000}s timeout"); _state.value = BleState.Idle }
@@ -187,6 +193,7 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
                 val displayName = if (hasConnectPermission()) {
                     try { gatt.device.name } catch (_: SecurityException) { null }
                 } else null
+                handler.removeCallbacks(addressConnectionTimeout)
                 _state.value = BleState.Connected(displayName ?: gatt.device.address)
             }
         }
@@ -309,13 +316,31 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
     fun connectByAddress(address: String) {
         val mac = address.trim().uppercase()
         if (!BluetoothAdapter.checkBluetoothAddress(mac)) { _state.value = BleState.Failed("Invalid MAC address: $mac"); BleDebugLog.add("Connect refused: invalid MAC '$mac'"); return }
-        if (adapter?.isEnabled != true) { _state.value = BleState.Failed("Turn on Bluetooth"); BleDebugLog.add("Connect refused: Bluetooth adapter disabled"); return }
-        if (gatt != null) disconnect()
-        stopScan("manual connect")
-        val device = adapter!!.getRemoteDevice(mac)
-        _state.value = BleState.Connecting(device.name ?: mac)
-        BleDebugLog.add("Manual connect to $mac (name=${device.name ?: "unknown"})")
-        gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+        try {
+            if (!hasConnectPermission()) {
+                _state.value = BleState.Failed("Bluetooth permission is required")
+                return
+            }
+            if (adapter?.isEnabled != true) {
+                _state.value = BleState.Failed("Turn on Bluetooth")
+                BleDebugLog.add("Connect refused: Bluetooth adapter disabled")
+                return
+            }
+            if (gatt != null) disconnect()
+            stopScan("connect by address")
+            val device = adapter.getRemoteDevice(mac)
+            val name = device.name
+            _state.value = BleState.Connecting(name ?: mac)
+            BleDebugLog.add("Connecting to $mac (name=${name ?: "unknown"})")
+            gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+            if (gatt == null) {
+                _state.value = BleState.Failed("Bluetooth connection could not be started")
+            } else {
+                handler.postDelayed(addressConnectionTimeout, ADDRESS_CONNECTION_TIMEOUT_MS)
+            }
+        } catch (_: SecurityException) {
+            _state.value = BleState.Failed("Bluetooth permission was revoked")
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -379,7 +404,15 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
         awaitingWriteResponse = false
         serviceDiscoveryStarted = false
         mtuFallback = null
-        gatt?.disconnect(); gatt?.close(); gatt = null; rx = null
+        val connection = gatt
+        gatt = null
+        rx = null
+        try {
+            connection?.disconnect()
+            connection?.close()
+        } catch (_: SecurityException) {
+            BleDebugLog.add("GATT cleanup failed: Bluetooth permission was revoked")
+        }
         _state.value = BleState.Idle
         BleDebugLog.add("Disconnected")
     }
@@ -393,12 +426,13 @@ class BleMeshClient(private val context: Context, private val onFrame: (ByteArra
             onFrame(frame)
         }
     }
-    private fun hasConnectPermission(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+    internal fun hasConnectPermission(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
     private fun ByteArray.hex() = joinToString(" ") { "%02X".format(it) }
     private fun scanError(code: Int) = when (code) { 1 -> "already started"; 2 -> "application registration failed"; 3 -> "internal error"; 4 -> "feature unsupported"; 5 -> "out of hardware resources"; 6 -> "too frequent"; else -> "unknown" }
 
     companion object {
+        private const val ADDRESS_CONNECTION_TIMEOUT_MS = 15_000L
         private val NUS_SERVICE = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
         private val NUS_RX = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
         private val NUS_TX = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e")
