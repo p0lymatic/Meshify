@@ -1,6 +1,10 @@
 package com.polymatic.meshify.ui.screens
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.font.FontWeight
+import com.polymatic.meshify.ui.NodeAvatar
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -78,6 +82,7 @@ fun NodeMapScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showRoutes by rememberSaveable { mutableStateOf(true) }
     var showDisplayOptions by rememberSaveable { mutableStateOf(false) }
+    var showSelf by rememberSaveable { mutableStateOf(false) }
     var mapView by remember { mutableStateOf<MapView?>(null) }
     val mapPreferences = remember { context.getSharedPreferences("meshify", Context.MODE_PRIVATE) }
     var pinScale by remember { mutableStateOf(mapPreferences.getFloat(PREF_MAP_PIN_SCALE, 1.25f)) }
@@ -159,7 +164,8 @@ fun NodeMapScreen(
                     showLabels = showLabels,
                     los = result,
                     losTarget = selected?.toGeoPoint(),
-                    onContactSelected = { selected = it },
+                    onSelfSelected = { showSelf = true },
+                    onContactSelected = { result = null; selected = it },
                     onOverlappingContacts = { overlapping = it },
                     onMapReady = { mapView = it },
                 )
@@ -182,6 +188,30 @@ fun NodeMapScreen(
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
+                }
+            }
+        }
+    }
+    if (showSelf && ownPoint != null) {
+        ModalBottomSheet(onDismissRequest = { showSelf = false }) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MapNodeHeader(state.node.name ?: "MeshCore", state.node.publicKey.orEmpty(), uiText("Моя нода", "My node"))
+                ContactDetailRow(uiText("Координаты", "Coordinates"), "%.5f, %.5f".format(java.util.Locale.US, ownPoint.latitude, ownPoint.longitude))
+                ContactDetailRow(uiText("Источник", "Source"), if (state.node.hasCoordinates()) uiText("Нода", "Node") else uiText("Телефон", "Phone"))
+                state.node.batteryMv?.let { ContactDetailRow(uiText("Аккумулятор", "Battery"), "${it / 1000.0} V") }
+                Button(
+                    onClick = {
+                        showSelf = false
+                        mapView?.controller?.animateTo(ownPoint.toOsm(), 16.0, null)
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.CenterFocusStrong, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(uiText("Показать на карте", "Show on map"))
                 }
             }
         }
@@ -227,8 +257,9 @@ fun NodeMapScreen(
                 }
                 items(overlapping.size) { index ->
                     val contact = overlapping[index]
-                    TextButton(onClick = { overlapping = emptyList(); selected = contact }) {
-                        Text(contact.mapLabel())
+                    Surface(onClick = { overlapping = emptyList(); result = null; selected = contact },
+                        modifier = Modifier.padding(vertical = 2.dp), shape = MaterialTheme.shapes.medium) {
+                        MapNodeHeader(contact.name, contact.publicKey, contact.type.label)
                     }
                 }
             }
@@ -268,6 +299,7 @@ private fun OsmMap(
     showLabels: Boolean,
     los: LosResult?,
     losTarget: GeoPoint?,
+    onSelfSelected: () -> Unit,
     onContactSelected: (Contact) -> Unit,
     onOverlappingContacts: (List<Contact>) -> Unit,
     onMapReady: (MapView) -> Unit,
@@ -326,7 +358,9 @@ private fun OsmMap(
             }
             self?.let { point ->
                 Marker(map).apply {
-                    position = point.toOsm(); title = "Моя нода"
+                    position = point.toOsm()
+                    setInfoWindow(null)
+                    setOnMarkerClickListener { _, _ -> onSelfSelected(); true }
                     val artwork = mapPinDrawable(context, PinKind.Self, accentColor, onPrimaryColor, selfLabel, pinScale, labelScale, showLabels)
                     icon = artwork.drawable; setAnchor(Marker.ANCHOR_CENTER, artwork.anchorY)
                 }.also(map.overlays::add)
@@ -494,7 +528,11 @@ private fun mapPinDrawable(
             canvas.drawLine(21f, 34f, 18f, 39f, glyph)
             canvas.drawLine(29f, 34f, 34f, 39f, glyph)
         }
-        PinKind.Self, PinKind.Contact -> {
+        PinKind.Self -> {
+            canvas.drawCircle(center, center, 5f, solidGlyph)
+            canvas.drawCircle(center, center, 12f, glyph)
+        }
+        PinKind.Contact -> {
             canvas.drawCircle(center, 20f, 5.5f, solidGlyph)
             canvas.drawRoundRect(17f, 27f, 37f, 41f, 8f, 8f, solidGlyph)
         }
@@ -573,13 +611,12 @@ private fun MapDisplayOptionsSheet(
     onToggleRoutes: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(uiText("Отображение карты", "Map display"), style = MaterialTheme.typography.headlineSmall)
-            Text(uiText("Инструменты карты", "Map tools"), style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 MapSheetToolButton(uiText("Приблизить", "Zoom in"), Icons.Rounded.Add, onZoomIn)
                 MapSheetToolButton(uiText("Отдалить", "Zoom out"), Icons.Rounded.Remove, onZoomOut)
@@ -593,13 +630,13 @@ private fun MapDisplayOptionsSheet(
             }
             HorizontalDivider()
             MapScaleSlider(uiText("Размер обозначений нод", "Node marker size"), pinScale, onPinScaleChange)
-            MapScaleSlider(uiText("Размер подписей", "Label size"), labelScale, onLabelScaleChange)
             ListItem(
                 headlineContent = { Text(uiText("Подписи нод", "Node labels")) },
                 supportingContent = { Text(uiText("Показывать названия прямо на карте", "Show names directly on the map")) },
                 trailingContent = { Switch(checked = showLabels, onCheckedChange = onLabelsChange) },
                 colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             )
+            if (showLabels) MapScaleSlider(uiText("Размер подписей", "Label size"), labelScale, onLabelScaleChange)
             FilledTonalButton(
                 onClick = {
                     onPinScaleChange(1.25f)
@@ -663,10 +700,9 @@ private fun EmptyMapState(modifier: Modifier) = Box(modifier.fillMaxSize(), cont
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContactDetailsSheet(contact: Contact, onDismiss: () -> Unit, onOpenChat: () -> Unit, onRunLos: (() -> Unit)?, los: LosResult?, checkingLos: Boolean) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(contact.name, style = MaterialTheme.typography.headlineSmall)
-            ContactDetailRow(uiText("Тип", "Type"), contact.type.label)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            MapNodeHeader(contact.name, contact.publicKey, contact.type.label)
             ContactDetailRow(uiText("Маршрут", "Route"), routeCountLabel(contact.hops))
             ContactDetailRow(uiText("Последняя активность", "Last activity"), formatTimestamp(contact.lastSeenEpoch * 1_000))
             contact.toGeoPoint()?.let { ContactDetailRow(uiText("Координаты", "Coordinates"), "%.5f, %.5f".format(java.util.Locale.US, it.latitude, it.longitude)) }
@@ -688,9 +724,23 @@ fun ContactDetailsSheet(contact: Contact, onDismiss: () -> Unit, onOpenChat: () 
     }
 }
 
-@Composable private fun ContactDetailRow(label: String, value: String) = Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.Top) {
-    Text(label, modifier = Modifier.weight(.42f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value, modifier = Modifier.weight(.58f), style = MaterialTheme.typography.bodyMedium)
+@Composable
+private fun MapNodeHeader(name: String, key: String, subtitle: String) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            NodeAvatar(name, key)
+            Column {
+                Text(subtitle, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable private fun ContactDetailRow(label: String, value: String) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(label, modifier = Modifier.weight(.42f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(value, modifier = Modifier.weight(.58f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
 }
 private fun Contact.hasCoordinates() = latitude != 0.0 || longitude != 0.0
 private fun Contact.toGeoPoint() = if (hasCoordinates()) GeoPoint(latitude, longitude) else null
