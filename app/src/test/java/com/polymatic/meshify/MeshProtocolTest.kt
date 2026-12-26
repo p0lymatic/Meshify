@@ -51,10 +51,24 @@ class MeshProtocolTest {
     @Test
     fun buildsRadioSettingsFramesUsingMeshCoreFormat() {
         assertArrayEquals(
-            byteArrayOf(11, 0x70, 0xF6.toByte(), 0x36, 0x36, 0x48, 0xE8.toByte(), 0x01, 0, 9, 5),
-            MeshProtocol.setRadioParams(909_571_696, 125_000, 9, 5),
+            byteArrayOf(11, 0x24, 0x42, 0x0D, 0, 0x24, 0xF4.toByte(), 0, 0, 8, 6),
+            MeshProtocol.setRadioParams(868_900_000, 62_500, 8, 6),
         )
         assertArrayEquals(byteArrayOf(12, 22), MeshProtocol.setRadioTxPower(22))
+    }
+
+    @Test
+    fun readsRadioFrequencyInKilohertzAndBandwidthInHertz() {
+        val frame = ByteArray(58)
+        frame[0] = MeshProtocol.responseSelfInfo.toByte()
+        byteArrayOf(0x24, 0x42, 0x0D, 0, 0x24, 0xF4.toByte(), 0, 0, 8, 6)
+            .copyInto(frame, destinationOffset = 48)
+
+        val node = (MeshProtocol.parse(frame) as MeshEvent.NodeUpdated).node
+        assertEquals(868_900_000, node.frequencyHz)
+        assertEquals(62_500, node.bandwidthHz)
+        assertEquals(8, node.spreadingFactor)
+        assertEquals(6, node.codingRate)
     }
 
     @Test

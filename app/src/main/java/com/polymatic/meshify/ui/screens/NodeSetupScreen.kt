@@ -28,7 +28,7 @@ import com.polymatic.meshify.ui.NodeSetupSettings
 import com.polymatic.meshify.ui.NodeSetupStatus
 import com.polymatic.meshify.ui.uiText
 import java.util.Locale
-import kotlin.math.roundToLong
+import kotlin.math.roundToInt
 
 private enum class RadioPreset(
     val ru: String,
@@ -45,7 +45,7 @@ private enum class RadioPreset(
 }
 
 private fun frequencyText(hz: Int): String =
-    String.format(Locale.ROOT, if (hz % 1000 == 0) "%.3f" else "%.6f", hz / 1_000_000.0)
+    String.format(Locale.ROOT, "%.3f", hz / 1_000_000.0)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -84,9 +84,9 @@ internal fun NodeSetupScreen(
         trimmedName.encodeToByteArray().size <= MeshProtocol.maxNodeNameBytes
     val hz = frequency.replace(',', '.').toDoubleOrNull()
         ?.takeIf { it.isFinite() }
-        ?.let { (it * 1_000_000).roundToLong() }
-        ?.takeIf { it in 300_000_000L..Int.MAX_VALUE.toLong() }
-        ?.toInt()
+        ?.let { (it * 1_000).roundToInt() }
+        ?.takeIf { it in MeshProtocol.radioFrequencyKHz }
+        ?.times(1_000)
     val tx = power.toIntOrNull()?.takeIf { it in 0..maxPower }
     val settings = if (nameValid && hz != null && tx != null) {
         NodeSetupSettings(trimmedName, hz, bandwidth, sf, cr, tx)
@@ -270,7 +270,7 @@ internal fun NodeSetupScreen(
                                         SetupSummaryRow(uiText("Имя", "Name"), trimmedName)
                                         SetupSummaryRow(uiText("Радиопрофиль", "Radio preset"),
                                             preset?.let { uiText(it.ru, it.en) } ?: uiText("Ручной", "Custom"))
-                                        SetupSummaryRow(uiText("Частота", "Frequency"), uiText("$frequency МГц", "$frequency MHz"))
+                                        SetupSummaryRow(uiText("Частота", "Frequency"), uiText("${hz?.let(::frequencyText)} МГц", "${hz?.let(::frequencyText)} MHz"))
                                         SetupSummaryRow(uiText("Полоса", "Bandwidth"), uiText("${bandwidth / 1000.0} кГц", "${bandwidth / 1000.0} kHz"))
                                         SetupSummaryRow(uiText("Расширение спектра", "Spreading factor"), "SF$sf")
                                         SetupSummaryRow(uiText("Кодирование", "Coding rate"), "4/$cr")

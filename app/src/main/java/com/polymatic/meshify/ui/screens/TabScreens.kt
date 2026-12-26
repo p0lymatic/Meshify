@@ -39,6 +39,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.polymatic.meshify.debug.DebugEntry
 import com.polymatic.meshify.mesh.Channel
 import com.polymatic.meshify.mesh.Contact
+import com.polymatic.meshify.mesh.MeshProtocol
 import com.polymatic.meshify.mesh.NodeInfo
 import com.polymatic.meshify.mesh.TextCompressionMode
 import com.polymatic.meshify.ui.MeshUiState
@@ -800,10 +801,14 @@ private fun RadioSettingsDialog(
     var spreadingFactor by remember(node.spreadingFactor) { mutableIntStateOf(node.spreadingFactor?.takeIf { it in 5..12 } ?: 7) }
     val initialCodingRate = node.codingRate?.let { if (it <= 4) it + 4 else it }
     var codingRate by remember(initialCodingRate) { mutableIntStateOf(initialCodingRate?.takeIf { it in 5..8 } ?: 5) }
-    val frequencyHz = (frequencyMHz.replace(',', '.').toDoubleOrNull()?.times(1_000_000))?.toInt()
+    val frequencyHz = frequencyMHz.replace(',', '.').toDoubleOrNull()
+        ?.takeIf { it.isFinite() }
+        ?.let { kotlin.math.round(it * 1_000).toInt() }
+        ?.takeIf { it in MeshProtocol.radioFrequencyKHz }
+        ?.times(1_000)
     val power = txPower.toIntOrNull()
     val maxTxPower = node.maxTxPowerDbm ?: 22
-    val validFrequency = frequencyHz?.let { it in 300_000_000..2_500_000_000 } == true
+    val validFrequency = frequencyHz != null
     val validPower = power?.let { it in 0..maxTxPower } == true
     val valid = validFrequency && validPower
 
@@ -820,7 +825,7 @@ private fun RadioSettingsDialog(
                     label = { Text("Частота (МГц)") },
                     singleLine = true,
                     isError = frequencyMHz.isNotBlank() && !validFrequency,
-                    supportingText = { Text("300.000-2500.000 МГц") },
+                    supportingText = { Text("150.000–2147.483 МГц") },
                 )
                 RadioChoiceRow("Полоса", loraBandwidthsHz, bandwidthHz, { "${it / 1_000.0} кГц" }) { bandwidthHz = it }
                 RadioChoiceRow("Коэффициент расширения", (5..12).toList(), spreadingFactor, { "SF$it" }) { spreadingFactor = it }

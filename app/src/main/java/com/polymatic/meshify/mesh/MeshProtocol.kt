@@ -10,6 +10,7 @@ import javax.crypto.spec.SecretKeySpec
 object MeshProtocol {
     const val maxFrameSize = 172
     const val maxNodeNameBytes = 31
+    val radioFrequencyKHz = 150_000..(Int.MAX_VALUE / 1_000)
     const val maxDirectMessageBytes = 157
     const val maxChannelMessageBytes = 160
     const val cmdAppStart = 1
@@ -65,13 +66,15 @@ object MeshProtocol {
         byteArrayOf(cmdSendSelfAdvert.toByte(), if (flood) 1 else 0)
 
     fun setRadioParams(frequencyHz: Int, bandwidthHz: Int, spreadingFactor: Int, codingRate: Int): ByteArray {
-        require(frequencyHz in 300_000_000..2_500_000_000) { "Frequency must be 300-2500 MHz" }
+        require(frequencyHz % 1_000 == 0 && frequencyHz / 1_000 in radioFrequencyKHz) {
+            "Frequency must be a whole kHz supported by MeshCore"
+        }
         require(bandwidthHz in supportedBandwidthsHz) { "Unsupported LoRa bandwidth" }
         require(spreadingFactor in 5..12) { "Spreading factor must be SF5-SF12" }
         require(codingRate in 1..8) { "Unsupported coding rate" }
         return ByteBuffer.allocate(11).order(ByteOrder.LITTLE_ENDIAN)
             .put(cmdSetRadioParams.toByte())
-            .putInt(frequencyHz)
+            .putInt(frequencyHz / 1_000)
             .putInt(bandwidthHz)
             .put(spreadingFactor.toByte())
             .put(codingRate.toByte())
@@ -350,7 +353,7 @@ object MeshProtocol {
                 maxTxPowerDbm = frame[3].toInt(),
                 latitude = int32(frame, 36) / 1_000_000.0,
                 longitude = int32(frame, 40) / 1_000_000.0,
-                frequencyHz = uint32(frame, 48).toInt(),
+                frequencyHz = uint32(frame, 48).takeIf { it <= Int.MAX_VALUE / 1_000 }?.toInt()?.times(1_000),
                 bandwidthHz = uint32(frame, 52).toInt(),
                 spreadingFactor = frame[56].toInt() and 0xFF,
                 codingRate = frame[57].toInt() and 0xFF,
