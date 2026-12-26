@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -473,16 +474,16 @@ fun SettingsTab(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                SettingsGroup(uiText("Приложение", "App"), Icons.Rounded.Tune) {
-                    ThemeCard(state.theme.useMonet, state.theme.languageTag, onMonetChanged, onLanguageChanged)
-                    ClientSpecificCard(state.clientSpecific.textCompression, onSetTextCompression)
-                }
-            }
-            item {
-                SettingsGroup(uiText("Устройство", "Device"), Icons.Rounded.Router) {
+            item(key = "device") {
+                SettingsGroup(uiText("Устройство", "Device"), Icons.Rounded.Router, initiallyExpanded = true) {
                     NodeInfoCard(state.node, onSetNodeName, onSendSelfAdvert, onSetRadioSettings)
                     ConnectionCard(state, onDisconnect)
+                }
+            }
+            item(key = "app") {
+                SettingsGroup(uiText("Приложение", "App"), Icons.Rounded.Tune, initiallyExpanded = true) {
+                    ThemeCard(state.theme.useMonet, state.theme.languageTag, onMonetChanged, onLanguageChanged)
+                    ClientSpecificCard(state.clientSpecific.textCompression, onSetTextCompression)
                 }
             }
             item {
@@ -498,8 +499,8 @@ fun SettingsTab(
                             ) { Icon(Icons.Rounded.Memory, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(uiText("Прошивка ESP", "ESP firmware"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Text(uiText("USB-OTG, официальный каталог MeshCore", "USB-OTG, official MeshCore catalogue"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(uiText("Прошивка ноды", "Node firmware"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(uiText("ESP32 и nRF52 по USB", "ESP32 and nRF52 over USB"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -516,13 +517,19 @@ fun SettingsTab(
 }
 
 @Composable
-private fun SettingsGroup(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+private fun SettingsGroup(
+    title: String,
+    icon: ImageVector,
+    initiallyExpanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     val motion = MaterialTheme.motionScheme
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(
             onClick = { expanded = !expanded },
-            shape = MaterialTheme.shapes.large,
+            shape = if (expanded) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
+                else MaterialTheme.shapes.extraLarge,
             color = if (expanded) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         ) {
             Row(
