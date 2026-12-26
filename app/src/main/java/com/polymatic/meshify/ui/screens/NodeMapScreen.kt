@@ -18,6 +18,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.MyLocation
@@ -87,6 +88,11 @@ fun NodeMapScreen(
         searchQuery.isBlank() || contact.name.contains(searchQuery, ignoreCase = true)
     }
     var phonePoint by remember { mutableStateOf(context.lastKnownLocation()?.toGeoPoint()) }
+    LaunchedEffect(mapView, searchQuery, visibleContacts.singleOrNull()?.publicKey) {
+        if (searchQuery.isNotBlank()) visibleContacts.singleOrNull()?.toGeoPoint()?.let { point ->
+            mapView?.controller?.animateTo(point.toOsm())
+        }
+    }
     val ownPoint = state.node.toGeoPoint() ?: phonePoint
 
     Scaffold(
@@ -159,6 +165,7 @@ fun NodeMapScreen(
                 )
                 MapSearchField(
                     query = searchQuery,
+                    count = visibleContacts.size,
                     onQueryChange = { searchQuery = it },
                     modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
                 )
@@ -275,7 +282,7 @@ private fun OsmMap(
     val groupColor = MaterialTheme.colorScheme.tertiaryContainer.toArgb()
     val onGroupColor = MaterialTheme.colorScheme.onTertiaryContainer.toArgb()
     var zoom by remember { mutableIntStateOf(11) }
-    val clusterRadius = 56f * context.resources.displayMetrics.density
+    val clusterRadius = max(56f, 38f * pinScale + (if (showLabels) 18f * labelScale else 0f)) * context.resources.displayMetrics.density
     val clusters = remember(contacts, zoom, clusterRadius) { clusterContacts(contacts, zoom, clusterRadius) }
     val groupTitle = uiText("Нод", "Nodes")
     val selfLabel = uiText("Моя нода", "My node")
@@ -325,7 +332,7 @@ private fun OsmMap(
             }
             clusters.forEach { group ->
                 if (group.size > 1) {
-                    val point = group.first().toGeoPoint()!!.toOsm()
+                    val point = clusterCenter(group).toOsm()
                     Marker(map).apply {
                         position = point
                         title = "$groupTitle · ${group.size}"
@@ -333,14 +340,13 @@ private fun OsmMap(
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                         setOnMarkerClickListener { _, _ ->
                             val maxZoom = floor(map.maxZoomLevel).toInt()
-                            val candidates = ((zoom + 1)..maxZoom).map { level ->
-                                level to clusterContacts(group, level, clusterRadius).size
+                            val level = splitZoom(group, zoom, maxZoom, clusterRadius)
+                            if (level != null) {
+                                map.controller.animateTo(point, level.toDouble(), null)
+                            } else {
+                                if (zoom < maxZoom) map.controller.animateTo(point, maxZoom.toDouble(), null)
+                                onOverlappingContacts(group)
                             }
-                            val splitZoom = candidates.firstOrNull { it.second == group.size }?.first
-                                ?: candidates.firstOrNull { it.second > 1 }?.first
-                            if (splitZoom != null) map.controller.animateTo(point, splitZoom.toDouble(), null)
-                            else if (zoom < maxZoom) map.controller.animateTo(point, maxZoom.toDouble(), null)
-                            else onOverlappingContacts(group)
                             true
                         }
                     }.also(map.overlays::add)
@@ -377,40 +383,6 @@ private fun OsmMap(
     )
 }
 
-// Group projected markers by proximity to an anchor. Wrapping keeps neighbors across 180° together.
-private fun clusterContacts(contacts: List<Contact>, zoom: Int, radius: Float): List<List<Contact>> {
-    val world = TileSourceFactory.MAPNIK.tileSizePixels * 2.0.pow(zoom)
-    val cellsPerAxis = maxOf(1, floor(world / radius).toInt())
-    val cellSize = world / cellsPerAxis
-    val buckets = mutableMapOf<Pair<Int, Int>, MutableList<ClusterAnchor>>()
-    val clusters = mutableListOf<ClusterAnchor>()
-    for (contact in contacts) {
-        val x = ((contact.longitude + 180) / 360 * world).mod(world)
-        val sine = sin(Math.toRadians(contact.latitude.coerceIn(-85.051128, 85.051128)))
-        val y = (.5 - ln((1 + sine) / (1 - sine)) / (4 * PI)) * world
-        val column = (x / cellSize).toInt()
-        val row = (y / cellSize).toInt()
-        val nearby = (-1..1).asSequence().flatMap { dx ->
-            (-1..1).asSequence().flatMap { dy ->
-                buckets[(column + dx).mod(cellsPerAxis) to (row + dy)].orEmpty().asSequence()
-            }
-        }.firstOrNull { anchor ->
-            val dx = abs(x - anchor.x)
-            hypot(minOf(dx, world - dx), y - anchor.y) < radius
-        }
-        if (nearby != null) {
-            nearby.contacts.add(contact)
-        } else {
-            val anchor = ClusterAnchor(x, y, mutableListOf(contact))
-            clusters.add(anchor)
-            buckets.getOrPut(column to row) { mutableListOf() }.add(anchor)
-        }
-    }
-    return clusters.map { it.contacts }
-}
-
-private data class ClusterAnchor(val x: Double, val y: Double, val contacts: MutableList<Contact>)
-
 private fun clusterDrawable(context: Context, count: Int, fill: Int, ink: Int): BitmapDrawable {
     val density = context.resources.displayMetrics.density
     val size = (48 * density).roundToInt()
@@ -419,13 +391,16 @@ private fun clusterDrawable(context: Context, count: Int, fill: Int, ink: Int): 
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val canvas = Canvas(bitmap)
     paint.color = ink
+    paint.alpha = 62
     canvas.drawCircle(center, center, center, paint)
+    paint.color = ink
+    canvas.drawCircle(center, center, center - 4 * density, paint)
     paint.color = fill
-    canvas.drawCircle(center, center, center - 2 * density, paint)
+    canvas.drawCircle(center, center, center - 6 * density, paint)
     paint.color = ink
     paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
     paint.textAlign = Paint.Align.CENTER
-    paint.textSize = 14 * density
+    paint.textSize = (if (count > 999) 11 else 14) * density
     canvas.drawText(if (count > 999) "999+" else count.toString(), center, center - (paint.ascent() + paint.descent()) / 2, paint)
     return BitmapDrawable(context.resources, bitmap)
 }
@@ -458,16 +433,17 @@ private fun mapPinDrawable(
     labelScale: Float,
     showLabel: Boolean,
 ): MapPinArtwork {
-    val size = (76 * pinScale.coerceIn(.85f, 1.75f)).toInt()
+    val density = context.resources.displayMetrics.density
+    val size = (38 * density * pinScale.coerceIn(.85f, 1.75f)).toInt()
     val center = 27f
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = foreground
-        textSize = 15f * labelScale.coerceIn(.85f, 1.75f)
+        textSize = 10f * density * labelScale.coerceIn(.85f, 1.75f)
         typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
         textAlign = Paint.Align.CENTER
     }
-    val labelHeight = if (showLabel) (textPaint.fontMetrics.run { bottom - top } + 16f * labelScale).toInt() else 0
-    val labelWidth = if (showLabel) (textPaint.measureText(label) + 26f * labelScale).toInt() else 0
+    val labelHeight = if (showLabel) (textPaint.fontMetrics.run { bottom - top } + 6f * density * labelScale).toInt() else 0
+    val labelWidth = if (showLabel) (textPaint.measureText(label) + 12f * density * labelScale).toInt() else 0
     val bitmapWidth = maxOf(size, labelWidth)
     val bitmapHeight = size + labelHeight
     val bitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
@@ -534,7 +510,7 @@ private fun Contact.mapLabel(): String = name.trim().ifBlank { type.label }.let 
 }
 
 @Composable
-private fun MapSearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun MapSearchField(query: String, count: Int, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
@@ -547,6 +523,13 @@ private fun MapSearchField(query: String, onQueryChange: (String) -> Unit, modif
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isBlank()) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
+                    Text("$count", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
+                } else IconButton(onClick = { onQueryChange("") }) {
+                    Icon(Icons.Rounded.Close, uiText("Очистить", "Clear"))
+                }
+            },
             placeholder = { Text(uiText("Поиск ноды", "Search nodes")) },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
             colors = TextFieldDefaults.colors(
