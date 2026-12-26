@@ -292,6 +292,7 @@ private fun OsmMap(
             Configuration.getInstance().userAgentValue = context.packageName
             MapView(context).apply {
                 setTileSource(TileSourceFactory.MAPNIK)
+                zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
                 overlayManager.tilesOverlay.setColorFilter(mapTileFilter(darkTiles))
                 setMultiTouchControls(true)
                 controller.setZoom(11.0)
@@ -405,14 +406,14 @@ private fun clusterDrawable(context: Context, count: Int, fill: Int, ink: Int): 
     return BitmapDrawable(context.resources, bitmap)
 }
 
-/** Mirrors MCOA's OSM Dark preset without introducing another tile provider. */
+/** Reverse luminance but retain muted source hues so water and vegetation stay recognizable. */
 private fun mapTileFilter(dark: Boolean): ColorFilter? = if (dark) {
     ColorMatrixColorFilter(
         ColorMatrix(
             floatArrayOf(
-                -1f, 0f, 0f, 0f, 255f,
-                0f, -1f, 0f, 0f, 255f,
-                0f, 0f, -1f, 0f, 255f,
+                .12f, -.80f, -.08f, 0f, 213f,
+                -.24f, -.44f, -.08f, 0f, 220f,
+                -.24f, -.80f, .28f, 0f, 229f,
                 0f, 0f, 0f, 1f, 0f,
             ),
         ),
