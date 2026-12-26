@@ -8,6 +8,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -333,11 +337,20 @@ internal fun MessageComposer(
                         modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
                     )
                 }
+                val draft = builtInStickerFromWireText(value)
                 OutlinedTextField(
-                    value = value,
-                    onValueChange = onValueChange,
+                    value = if (draft == null) value else "",
+                    onValueChange = { onValueChange(if (draft == null) it else value + it) },
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                    placeholder = { Text(placeholder) },
+                    placeholder = {
+                        if (draft == null) Text(placeholder, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        else BuiltInStickerImage(draft, Modifier.size(64.dp))
+                    },
+                    trailingIcon = if (draft == null) null else ({
+                        IconButton(onClick = { onValueChange("") }) {
+                            Icon(Icons.Rounded.Close, uiText("Убрать стикер", "Remove sticker"))
+                        }
+                    }),
                     shape = RoundedCornerShape(20.dp),
                     isError = availableBytes < 0,
                     maxLines = 4,
@@ -365,7 +378,10 @@ internal fun MessageComposer(
     if (showStickerPicker) {
         StickerPickerSheet(
             onDismiss = { showStickerPicker = false },
-            onStickerSelected = { wireText -> onValueChange(value + wireText); showStickerPicker = false },
+            onStickerSelected = { wireText ->
+                onValueChange(if (isStandaloneBuiltInSticker(value)) wireText else value + wireText)
+                showStickerPicker = false
+            },
         )
     }
 }
@@ -378,7 +394,7 @@ private fun StickerPickerSheet(onDismiss: () -> Unit, onStickerSelected: (String
         val needle = query.trim().lowercase()
         BuiltInStickers.items.filter { sticker -> needle.isEmpty() || listOf(BuiltInStickers.packName, BuiltInStickers.packId, sticker.name, sticker.id, *sticker.keywords.toTypedArray()).any { it.lowercase().contains(needle) } }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(horizontal = 20.dp)) {
             Text(uiText("Стикеры", "Stickers"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
@@ -400,13 +416,28 @@ private fun StickerPickerSheet(onDismiss: () -> Unit, onStickerSelected: (String
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(stickers, key = { it.id }) { sticker ->
+                    val interaction = remember { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    val scale by animateFloatAsState(if (pressed) .82f else 1f, MaterialTheme.motionScheme.fastSpatialSpec())
+                    val colors = MaterialTheme.colorScheme
+                    val fill = when (sticker.id.hashCode().mod(3)) {
+                        0 -> colors.primaryContainer
+                        1 -> colors.secondaryContainer
+                        else -> colors.tertiaryContainer
+                    }
                     Surface(
                         onClick = { onStickerSelected(sticker.wireText) },
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        interactionSource = interaction,
+                        shape = RoundedCornerShape(20.dp),
+                        color = fill,
                     ) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                            BuiltInStickerImage(sticker, Modifier.fillMaxSize(.75f))
+                        Column(Modifier.fillMaxWidth().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            BuiltInStickerImage(sticker, Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                rotationZ = (1 - scale) * 48f
+                            })
+                            Text(sticker.name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
                     }
                 }

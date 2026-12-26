@@ -3,11 +3,12 @@ package com.polymatic.meshify.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -25,7 +26,14 @@ import com.polymatic.meshify.mesh.MediaTokenParser
 @Composable
 internal fun MediaMessageContent(text: String, color: Color, onInstallPack: ((String) -> Unit)? = null) {
     builtInStickerFromWireText(text)?.let { sticker ->
-        BuiltInStickerImage(sticker, Modifier.size(72.dp))
+        var entered by remember(sticker.id) { mutableStateOf(false) }
+        LaunchedEffect(sticker.id) { entered = true }
+        val scale by animateFloatAsState(if (entered) 1f else .72f, MaterialTheme.motionScheme.defaultSpatialSpec())
+        BuiltInStickerImage(sticker, Modifier.size(112.dp).graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            rotationZ = (scale - 1f) * 32f
+        })
         return
     }
     val fragments = MediaTokenParser.fragments(text)
