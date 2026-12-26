@@ -79,6 +79,8 @@ private enum class Tab(
     onRequestLocation: (() -> Unit) -> Unit,
     onSetContactSort: (ContactSort) -> Unit,
     onSetChatSort: (ChatSort) -> Unit,
+    onPostponeNodeSetup: () -> Unit,
+    onApplyNodeSetup: (NodeSetupSettings) -> Unit,
 ) {
     var showDebugLog by remember { mutableStateOf(false) }
     val homeState = rememberSaveableStateHolder()
@@ -88,6 +90,8 @@ private enum class Tab(
                 val destination = when {
                     state.activeChannel != null -> AppDestination.Channel(state.activeChannel)
                     state.activeContact != null -> AppDestination.Chat(state.activeContact)
+                    state.connection is BleState.Connected && state.setupRequired && state.connectedAddress != null ->
+                        AppDestination.Setup(state.connectedAddress)
                     state.connection is BleState.Connected -> AppDestination.Home
                     else -> AppDestination.Scanner
                 }
@@ -132,6 +136,10 @@ private enum class Tab(
                             onBack = onCloseChat,
                             compressionMode = state.clientSpecific.textCompression,
                         )
+                        is AppDestination.Setup -> NodeSetupScreen(
+                            state.node, current.address, state.setupStatus,
+                            onDisconnect, onPostponeNodeSetup, onApplyNodeSetup,
+                        )
                         AppDestination.Home -> homeState.SaveableStateProvider("home") {
                             ConnectedShell(
                                 state, onDisconnect, onClearDebugLog, { showDebugLog = true },
@@ -157,6 +165,7 @@ private enum class Tab(
 private sealed interface AppDestination {
     data object Scanner : AppDestination
     data object Home : AppDestination
+    data class Setup(val address: String) : AppDestination
     data class Chat(val contact: Contact) : AppDestination
     data class Channel(val channel: com.polymatic.meshify.mesh.Channel) : AppDestination
 }
@@ -448,10 +457,11 @@ private fun contactRouteLabel(hops: Int) = when {
     val isScanning = state.connection is BleState.Scanning
     val meshDevices = state.devices.filter { it.isMeshCore }
     val otherDevices = state.devices.filterNot { it.isMeshCore }
+    val showSetup = state.setupAfterFlash || state.setupRequired || state.recentMacs.isEmpty()
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Meshify") },
+                title = { Text(if (showSetup) uiText("Настройка ноды", "Node setup") else "Meshify") },
                 actions = {
                     IconButton(onClick = showDebug) {
                         Icon(Icons.Rounded.BugReport, uiText("Журнал BLE", "BLE log"))
@@ -466,6 +476,13 @@ private fun contactRouteLabel(hops: Int) = when {
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (showSetup) item(key = "setup") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(uiText("Шаг 1 из 4", "Step 1 of 4"), style = MaterialTheme.typography.labelLarge)
+                        LinearProgressIndicator(progress = { 0.25f }, modifier = Modifier.fillMaxWidth())
+                        Text(uiText("Подключите ноду", "Connect your node"), style = MaterialTheme.typography.headlineSmall)
+                    }
+                }
                 item(key = "status") { StatusCard(state.connection, if (isScanning) onToggle else onPerms) }
                 item(key = "manual") { ManualConnectCard(state.recentMacs, onConnectAddr, onRemoveRecent) }
                 if (meshDevices.isNotEmpty()) {

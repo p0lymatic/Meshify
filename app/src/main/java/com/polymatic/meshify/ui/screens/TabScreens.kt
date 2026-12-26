@@ -845,7 +845,7 @@ private fun RadioSettingsDialog(
 }
 
 @Composable
-private fun RadioChoiceRow(label: String, values: List<Int>, selected: Int, labelFor: (Int) -> String, onSelected: (Int) -> Unit) {
+internal fun RadioChoiceRow(label: String, values: List<Int>, selected: Int, labelFor: (Int) -> String, onSelected: (Int) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
@@ -865,7 +865,7 @@ private fun RadioChoiceRow(label: String, values: List<Int>, selected: Int, labe
     }
 }
 
-private val loraBandwidthsHz = listOf(7_800, 10_400, 15_600, 20_800, 31_250, 41_700, 62_500, 125_000, 250_000, 500_000)
+internal val loraBandwidthsHz = listOf(7_800, 10_400, 15_600, 20_800, 31_250, 41_700, 62_500, 125_000, 250_000, 500_000)
 
 @Composable
 private fun ConnectionCard(state: MeshUiState, onDisconnect: () -> Unit) {

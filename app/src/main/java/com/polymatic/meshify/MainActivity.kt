@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
                 onSetNodeName = viewModel::setNodeName,
                 onSendSelfAdvert = viewModel::sendSelfAdvert,
                 onSetRadioSettings = viewModel::setRadioSettings,
+                onPostponeNodeSetup = viewModel::postponeNodeSetup,
+                onApplyNodeSetup = viewModel::applyNodeSetup,
                 onRequestLocation = ::requestLocationPermission,
                 onSetContactSort = viewModel::setContactSort,
                 onSetChatSort = viewModel::setChatSort,
