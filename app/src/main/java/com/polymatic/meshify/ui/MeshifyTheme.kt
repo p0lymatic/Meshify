@@ -2,6 +2,7 @@ package com.polymatic.meshify.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import android.os.Build
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -84,7 +85,7 @@ internal fun MeshifyTheme(useMonet: Boolean, content: @Composable () -> Unit) {
         dark -> DarkColors
         else -> LightColors
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialExpressiveTheme(colorScheme = colors, content = content)
 }
 
 internal val emphasizedHeadline

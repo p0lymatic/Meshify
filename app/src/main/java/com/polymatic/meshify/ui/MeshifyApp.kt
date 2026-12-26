@@ -178,17 +178,30 @@ private fun ConnectedShell(
     BackHandler(enabled = tab != 0) { tab = 0 }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 840.dp
+        val useHorizontalItems = maxWidth >= 600.dp
         Scaffold(
             bottomBar = {
                 if (!useRail) {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    ShortNavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        arrangement = if (useHorizontalItems) {
+                            ShortNavigationBarArrangement.Centered
+                        } else {
+                            ShortNavigationBarArrangement.EqualWeight
+                        },
+                    ) {
                         Tab.entries.forEachIndexed { index, destination ->
                             val selected = tab == index
-                            NavigationBarItem(
+                            ShortNavigationBarItem(
                                 selected = selected,
                                 onClick = { tab = index },
                                 icon = { DestinationIcon(destination, selected, state) },
                                 label = { DestinationLabel(destination, selected) },
+                                iconPosition = if (useHorizontalItems) {
+                                    NavigationItemIconPosition.Start
+                                } else {
+                                    NavigationItemIconPosition.Top
+                                },
                             )
                         }
                     }
@@ -356,7 +369,7 @@ private fun NodeSummary(node: NodeInfo, count: Int, syncing: Boolean) {
                         uiText("Синхронизация контактов…", "Syncing contacts…"),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    LinearProgressIndicator(
+                    LinearWavyProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
                         color = colors.onPrimaryContainer,
                         trackColor = colors.onPrimaryContainer.copy(alpha = 0.18f),
