@@ -182,27 +182,30 @@ private fun ConnectedShell(
         Scaffold(
             bottomBar = {
                 if (!useRail) {
-                    ShortNavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        arrangement = if (useHorizontalItems) {
-                            ShortNavigationBarArrangement.Centered
-                        } else {
-                            ShortNavigationBarArrangement.EqualWeight
-                        },
-                    ) {
-                        Tab.entries.forEachIndexed { index, destination ->
-                            val selected = tab == index
-                            ShortNavigationBarItem(
-                                selected = selected,
-                                onClick = { tab = index },
-                                icon = { DestinationIcon(destination, selected, state) },
-                                label = { DestinationLabel(destination, selected) },
-                                iconPosition = if (useHorizontalItems) {
-                                    NavigationItemIconPosition.Start
-                                } else {
-                                    NavigationItemIconPosition.Top
-                                },
-                            )
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                        ShortNavigationBar(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            arrangement = if (useHorizontalItems) {
+                                ShortNavigationBarArrangement.Centered
+                            } else {
+                                ShortNavigationBarArrangement.EqualWeight
+                            },
+                        ) {
+                            Tab.entries.forEachIndexed { index, destination ->
+                                val selected = tab == index
+                                ShortNavigationBarItem(
+                                    selected = selected,
+                                    onClick = { tab = index },
+                                    icon = { DestinationIcon(destination, selected, state) },
+                                    label = { DestinationLabel(destination, selected) },
+                                    iconPosition = if (useHorizontalItems) {
+                                        NavigationItemIconPosition.Start
+                                    } else {
+                                        NavigationItemIconPosition.Top
+                                    },
+                                )
+                            }
                         }
                     }
                 }
