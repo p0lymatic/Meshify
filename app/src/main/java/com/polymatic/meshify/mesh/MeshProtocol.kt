@@ -49,8 +49,8 @@ object MeshProtocol {
     fun getContacts() = byteArrayOf(cmdGetContacts.toByte())
     fun syncNextMessage() = byteArrayOf(cmdSyncNextMessage.toByte())
     fun getBattery() = byteArrayOf(cmdGetBatteryAndStorage.toByte())
-    fun appStart(): ByteArray = byteArrayOf(cmdAppStart.toByte(), 4, 0, 0, 0, 0, 0, 0) +
-        "Meshify".encodeToByteArray() + byteArrayOf(0)
+    fun appStart(): ByteArray = byteArrayOf(cmdAppStart.toByte(), 0, 0, 0, 0, 0, 0, 0) +
+        "Meshify".encodeToByteArray()
 
     fun setTime(epochSeconds: Long): ByteArray = ByteBuffer.allocate(5)
         .order(ByteOrder.LITTLE_ENDIAN).put(cmdSetDeviceTime.toByte()).putInt(epochSeconds.toInt()).array()

@@ -39,6 +39,14 @@ class MeshProtocolTest {
     }
 
     @Test
+    fun appStartMatchesCompanionProtocol() {
+        assertArrayEquals(
+            byteArrayOf(1, 0, 0, 0, 0, 0, 0, 0) + "Meshify".encodeToByteArray(),
+            MeshProtocol.appStart(),
+        )
+    }
+
+    @Test
     fun buildsNodeControlFramesUsingMeshCoreFormat() {
         assertArrayEquals(
             byteArrayOf(8, 'N'.code.toByte(), 'o'.code.toByte(), 'd'.code.toByte(), 'e'.code.toByte()),

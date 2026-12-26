@@ -622,7 +622,6 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
         if (current.connection !is BleState.Connected || current.node.publicKey != null) return
         nodeReadJob?.cancel()
         _state.update { it.copy(nodeReadTimedOut = false) }
-        client.write(MeshProtocol.deviceQuery())
         nodeReadJob = viewModelScope.launch {
             repeat(NODE_READ_ATTEMPTS) {
                 client.write(MeshProtocol.appStart())
@@ -635,6 +634,7 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
 
     private fun synchronize() {
         _state.update { it.copy(isSyncingContacts = true) }
+        client.write(MeshProtocol.deviceQuery())
         client.write(MeshProtocol.getBattery())
         client.write(MeshProtocol.getContacts())
         client.write(MeshProtocol.setTime(System.currentTimeMillis() / 1_000))
