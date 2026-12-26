@@ -3,7 +3,11 @@ package com.polymatic.meshify.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +35,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.polymatic.meshify.debug.DebugEntry
 import com.polymatic.meshify.mesh.Channel
 import com.polymatic.meshify.mesh.Contact
@@ -67,10 +73,35 @@ fun ChannelsTab(
     val nextFreeIndex = state.channels.firstOrNull { it.isEmpty }?.index ?: -1
     val noFreeSlotsMessage = uiText("Все 8 слотов каналов заняты", "All 8 channel slots are occupied")
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            MediumFlexibleTopAppBar(
+                title = { Text(uiText("Каналы", "Channels")) },
+                scrollBehavior = scrollBehavior,
+                actions = {
+                Box {
+                    IconButton(onClick = { showSortMenu = true }) { Icon(Icons.Rounded.Sort, uiText("Сортировка каналов", "Sort channels")) }
+                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                        ChannelSort.entries.forEach { sort ->
+                            DropdownMenuItem(
+                                text = { Text(channelSortLabel(sort)) },
+                                onClick = { onSetChannelSort(sort); showSortMenu = false },
+                                leadingIcon = { Icon(channelSortIcon(sort), null) },
+                                trailingIcon = { if (state.channelSort == sort) Icon(Icons.Rounded.Check, null) },
+                            )
+                        }
+                    }
+                }
+                },
+            )
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            FloatingActionButton(
+            MediumExtendedFloatingActionButton(
+                text = { Text(uiText("Добавить канал", "Add channel")) },
+                icon = { Icon(Icons.Rounded.Add, null) },
                 onClick = {
                     if (nextFreeIndex >= 0) {
                         editingChannel = null
@@ -80,10 +111,7 @@ fun ChannelsTab(
                     }
                 },
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-                shape = MaterialTheme.shapes.large,
-            ) {
-                Icon(Icons.Rounded.Add, "Добавить канал")
-            }
+            )
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -92,28 +120,6 @@ fun ChannelsTab(
                 contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        uiText("Каналы · ${activeChannels.size}", "Channels · ${activeChannels.size}"),
-                        style = emphasizedHeadline,
-                        modifier = Modifier.weight(1f).padding(bottom = 2.dp),
-                    )
-                        Box {
-                            IconButton(onClick = { showSortMenu = true }) { Icon(Icons.Rounded.Sort, uiText("Сортировка каналов", "Sort channels")) }
-                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                                ChannelSort.entries.forEach { sort ->
-                                    DropdownMenuItem(
-                                        text = { Text(channelSortLabel(sort)) },
-                                        onClick = { onSetChannelSort(sort); showSortMenu = false },
-                                        leadingIcon = { Icon(channelSortIcon(sort), null) },
-                                        trailingIcon = { if (state.channelSort == sort) Icon(Icons.Rounded.Check, null) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
                 if (activeChannels.isEmpty()) {
                     item { EmptyListLabel(uiText("Каналов пока нет", "No channels yet")) }
                 }
@@ -129,7 +135,7 @@ fun ChannelsTab(
                         onMove = { direction -> onMoveChannel(channel.index, direction) },
                     )
                 }
-                item { Spacer(Modifier.height(72.dp)) }
+                item { Spacer(Modifier.height(96.dp)) }
             }
         }
     }
@@ -308,6 +314,7 @@ private fun channelSortIcon(sort: ChannelSort): ImageVector = when (sort) {
     ChannelSort.Slot -> Icons.Rounded.Tag
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MessagesTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetChatSort: (ChatSort) -> Unit) {
     var showSortMenu by remember { mutableStateOf(false) }
@@ -318,14 +325,12 @@ fun MessagesTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetChatSort
             ChatSort.Name -> compareBy<Contact> { it.name.lowercase() }
         }.thenBy { it.name.lowercase() },
     )
-    Column(Modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(uiText("Чаты · ${chatContacts.size}", "Chats · ${chatContacts.size}"), style = emphasizedHeadline, modifier = Modifier.weight(1f).padding(bottom = 4.dp))
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
+        MediumFlexibleTopAppBar(
+            title = { Text(uiText("Чаты", "Chats")) },
+            scrollBehavior = scrollBehavior,
+            actions = {
                 Box {
                     IconButton(onClick = { showSortMenu = true }) { Icon(Icons.Rounded.Sort, "Сортировка чатов") }
                     DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
@@ -338,7 +343,13 @@ fun MessagesTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetChatSort
                         }
                     }
                 }
-            } }
+            },
+        )
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (chatContacts.isEmpty()) {
                 item { EmptyListLabel(uiText("Чатов пока нет", "No chats yet")) }
             }
@@ -436,6 +447,7 @@ private fun StubScreen(icon: ImageVector, title: String, subtitle: String) {
 
 // ── Settings tab ───────────────────────────────────────────────────────────
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsTab(
     state: MeshUiState,
@@ -450,62 +462,90 @@ fun SettingsTab(
     onSetTextCompression: (TextCompressionMode) -> Unit,
 ) {
     var showFirmwareFlasher by remember { mutableStateOf(false) }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { Text(uiText("Настройки", "Settings"), style = emphasizedHeadline) }
-        item {
-            SettingsGroup(uiText("Приложение", "App")) {
-                ThemeCard(state.theme.useMonet, state.theme.languageTag, onMonetChanged, onLanguageChanged)
-                ClientSpecificCard(state.clientSpecific.textCompression, onSetTextCompression)
-            }
-        }
-        item {
-            SettingsGroup(uiText("Устройство", "Device")) {
-                NodeInfoCard(state.node, onSetNodeName, onSendSelfAdvert, onSetRadioSettings)
-                ConnectionCard(state, onDisconnect)
-            }
-        }
-        item {
-            SettingsGroup(uiText("Обслуживание", "Maintenance")) {
-                Card(
-                    onClick = { showFirmwareFlasher = true },
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Rounded.Memory, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(uiText("Прошивка ESP", "ESP firmware"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(uiText("USB-OTG, официальный каталог MeshCore", "USB-OTG, official MeshCore catalogue"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
+        MediumFlexibleTopAppBar(
+            title = { Text(uiText("Настройки", "Settings")) },
+            scrollBehavior = scrollBehavior,
+        )
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                SettingsGroup(uiText("Приложение", "App"), Icons.Rounded.Tune) {
+                    ThemeCard(state.theme.useMonet, state.theme.languageTag, onMonetChanged, onLanguageChanged)
+                    ClientSpecificCard(state.clientSpecific.textCompression, onSetTextCompression)
                 }
-                DebugCard(state.debugLog.size, onShowDebugLog, onClearDebugLog)
             }
+            item {
+                SettingsGroup(uiText("Устройство", "Device"), Icons.Rounded.Router) {
+                    NodeInfoCard(state.node, onSetNodeName, onSendSelfAdvert, onSetRadioSettings)
+                    ConnectionCard(state, onDisconnect)
+                }
+            }
+            item {
+                SettingsGroup(uiText("Обслуживание", "Maintenance"), Icons.Rounded.Build) {
+                    Card(
+                        onClick = { showFirmwareFlasher = true },
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Rounded.Memory, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(uiText("Прошивка ESP", "ESP firmware"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(uiText("USB-OTG, официальный каталог MeshCore", "USB-OTG, official MeshCore catalogue"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    DebugCard(state.debugLog.size, onShowDebugLog, onClearDebugLog)
+                }
+            }
+            item {
+                SettingsGroup(uiText("О приложении", "About"), Icons.Rounded.Info) { AboutCard() }
+            }
+            item { Spacer(Modifier.height(32.dp)) }
         }
-        item {
-            SettingsGroup(uiText("О приложении", "About")) { AboutCard() }
-        }
-        item { Spacer(Modifier.height(32.dp)) }
     }
     if (showFirmwareFlasher) FirmwareFlasherSheet(currentNode = state.node) { showFirmwareFlasher = false }
 }
 
 @Composable
-private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SectionHeader(title)
-        content()
+private fun SettingsGroup(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val motion = MaterialTheme.motionScheme
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Surface(
+            onClick = { expanded = !expanded },
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null)
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Icon(
+                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) uiText("Свернуть", "Collapse") else uiText("Развернуть", "Expand"),
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
+            exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+        }
     }
 }
 
