@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material3.*
@@ -105,6 +106,11 @@ internal fun NodeSetupScreen(
         topBar = {
             TopAppBar(
                 title = { Text(uiText("Настройка ноды", "Node setup")) },
+                navigationIcon = {
+                    IconButton(onClick = back, enabled = !applying) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, uiText("Назад", "Back"))
+                    }
+                },
                 actions = {
                     TextButton(onClick = onPostpone, enabled = !applying) {
                         Text(uiText("Позже", "Later"))
@@ -120,11 +126,8 @@ internal fun NodeSetupScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedButton(onClick = back, enabled = !applying) {
-                            Text(uiText("Назад", "Back"))
-                        }
                         Button(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                             enabled = canContinue,
                             onClick = {
                                 if (step < 4) step++ else settings?.let(onApply)
@@ -159,7 +162,10 @@ internal fun NodeSetupScreen(
                     targetState = step,
                     modifier = Modifier.weight(1f, fill = false),
                     transitionSpec = {
-                        fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+                        val advance = targetState > initialState
+                        val enter = fadeIn(motion.defaultEffectsSpec()) +
+                            slideInVertically(motion.defaultSpatialSpec()) { if (advance) it / 12 else -it / 12 }
+                        enter togetherWith fadeOut(motion.fastEffectsSpec())
                     },
                     label = "Node setup step",
                 ) { currentStep ->
@@ -193,7 +199,14 @@ internal fun NodeSetupScreen(
                                 Modifier.fillMaxWidth().padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(icon, contentDescription = null)
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                ) {
+                                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                        Icon(icon, contentDescription = null)
+                                    }
+                                }
                                 Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                                 Text(description, style = MaterialTheme.typography.bodyMedium)
                             }
