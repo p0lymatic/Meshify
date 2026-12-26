@@ -61,7 +61,6 @@ class MainActivity : ComponentActivity() {
                 onSetChannelSort = viewModel::setChannelSort,
                 onSetTextCompression = viewModel::setTextCompression,
                 onMonetChanged = viewModel::setMonetEnabled,
-                onDarkModeChanged = viewModel::setDarkModeEnabled,
                 onLanguageChanged = viewModel::setLanguage,
                 onSetNodeName = viewModel::setNodeName,
                 onSendSelfAdvert = viewModel::sendSelfAdvert,

@@ -470,7 +470,6 @@ fun SettingsTab(
     onClearDebugLog: () -> Unit,
     onShowDebugLog: () -> Unit,
     onMonetChanged: (Boolean) -> Unit,
-    onDarkModeChanged: (Boolean) -> Unit,
     onLanguageChanged: (String) -> Unit,
     onSetNodeName: (String) -> Unit,
     onSendSelfAdvert: (Boolean) -> Unit,
@@ -487,7 +486,7 @@ fun SettingsTab(
         item { SectionHeader(uiText("Нода", "Node")) }
         item { NodeInfoCard(state.node, onSetNodeName, onSendSelfAdvert, onSetRadioSettings) }
         item { SectionHeader(uiText("Оформление", "Appearance")) }
-        item { ThemeCard(state.theme.useMonet, state.theme.darkMode, state.theme.languageTag, onMonetChanged, onDarkModeChanged, onLanguageChanged) }
+        item { ThemeCard(state.theme.useMonet, state.theme.languageTag, onMonetChanged, onLanguageChanged) }
         item { SectionHeader(uiText("Клиентоспецифичное", "Client-specific")) }
         item { ClientSpecificCard(state.clientSpecific.textCompression, onSetTextCompression) }
         item { SectionHeader(uiText("Подключение", "Connection")) }
@@ -522,13 +521,17 @@ fun SettingsTab(
 }
 
 @Composable
-private fun ThemeCard(useMonet: Boolean, darkMode: Boolean, languageTag: String, onMonetChanged: (Boolean) -> Unit, onDarkModeChanged: (Boolean) -> Unit, onLanguageChanged: (String) -> Unit) {
     Card(shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(10.dp)) {
-            ThemeSwitchRow(Icons.Rounded.Palette, uiText("Цвета Monet", "Monet colors"), uiText("Использовать цвета обоев телефона", "Use colors from your phone wallpaper"), useMonet, onMonetChanged)
-            HorizontalDivider(Modifier.padding(horizontal = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            ThemeSwitchRow(Icons.Rounded.DarkMode, uiText("Тёмная тема", "Dark mode"), uiText("Использовать тёмную палитру", "Use the dark surface palette"), darkMode, onDarkModeChanged)
-            HorizontalDivider(Modifier.padding(horizontal = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                ThemeSwitchRow(
+                    Icons.Rounded.Palette,
+                    uiText("Цвета обоев", "Wallpaper colors"),
+                    useMonet,
+                    onMonetChanged,
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+            }
             LanguageRow(languageTag, onLanguageChanged)
         }
     }
@@ -596,7 +599,7 @@ private fun LanguageRow(languageTag: String, onLanguageChanged: (String) -> Unit
 }
 
 @Composable
-private fun ThemeSwitchRow(icon: ImageVector, title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun ThemeSwitchRow(icon: ImageVector, title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { onCheckedChange(!checked) }
             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -608,7 +611,6 @@ private fun ThemeSwitchRow(icon: ImageVector, title: String, subtitle: String, c
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }

@@ -1,5 +1,6 @@
 package com.polymatic.meshify.ui.screens
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -130,7 +131,7 @@ fun NodeMapScreen(
                     contacts = visibleContacts,
                     self = ownPoint,
                     initialCenter = ownPoint ?: locatedContacts.first().toGeoPoint()!!,
-                    darkTiles = state.theme.darkMode,
+                    darkTiles = isSystemInDarkTheme(),
                     showRoutes = showRoutes,
                     routingContacts = locatedContacts,
                     selectedContactKey = selected?.publicKey,

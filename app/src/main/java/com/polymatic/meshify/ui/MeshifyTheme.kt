@@ -1,5 +1,6 @@
 package com.polymatic.meshify.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import android.os.Build
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -74,8 +75,9 @@ private val DarkColors = darkColorScheme(
 )
 
 @Composable
-internal fun MeshifyTheme(dark: Boolean, useMonet: Boolean, content: @Composable () -> Unit) {
+internal fun MeshifyTheme(useMonet: Boolean, content: @Composable () -> Unit) {
     val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
     val colors = when {
         useMonet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

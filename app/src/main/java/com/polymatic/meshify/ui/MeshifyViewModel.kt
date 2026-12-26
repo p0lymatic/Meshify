@@ -20,8 +20,7 @@ import org.json.JSONObject
 data class RecentMac(val address: String, val name: String, val timestamp: Long)
 
 data class AppThemeSettings(
-    val useMonet: Boolean = false,
-    val darkMode: Boolean = false,
+    val useMonet: Boolean = true,
     val languageTag: String = "ru",
 )
 
@@ -131,11 +130,6 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
     fun setMonetEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(PREF_USE_MONET, enabled).apply()
         _state.update { it.copy(theme = it.theme.copy(useMonet = enabled)) }
-    }
-
-    fun setDarkModeEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(PREF_DARK_MODE, enabled).apply()
-        _state.update { it.copy(theme = it.theme.copy(darkMode = enabled)) }
     }
 
     fun setLanguage(languageTag: String) {
@@ -446,8 +440,7 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun loadThemeSettings() = AppThemeSettings(
-        useMonet = prefs.getBoolean(PREF_USE_MONET, false),
-        darkMode = prefs.getBoolean(PREF_DARK_MODE, false),
+        useMonet = prefs.getBoolean(PREF_USE_MONET, true),
         languageTag = prefs.getString(PREF_LANGUAGE, DEFAULT_LANGUAGE_TAG)
             ?.takeIf { it in supportedLanguageTags }
             ?: DEFAULT_LANGUAGE_TAG,
@@ -1047,7 +1040,6 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
 
     private companion object {
         const val PREF_USE_MONET = "use_monet"
-        const val PREF_DARK_MODE = "dark_mode"
         const val PREF_LANGUAGE = "language"
         const val PREF_CONTACT_SORT = "contact_sort"
         const val PREF_CHAT_SORT = "chat_sort"

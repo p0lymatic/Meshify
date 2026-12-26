@@ -68,7 +68,6 @@ private enum class Tab(
     onSetChannelSort: (ChannelSort) -> Unit,
     onSetTextCompression: (TextCompressionMode) -> Unit,
     onMonetChanged: (Boolean) -> Unit,
-    onDarkModeChanged: (Boolean) -> Unit,
     onLanguageChanged: (String) -> Unit,
     onSetNodeName: (String) -> Unit,
     onSendSelfAdvert: (Boolean) -> Unit,
@@ -80,7 +79,7 @@ private enum class Tab(
     var showDebugLog by remember { mutableStateOf(false) }
     val homeState = rememberSaveableStateHolder()
     CompositionLocalProvider(LocalLanguageTag provides state.theme.languageTag) {
-        MeshifyTheme(state.theme.darkMode, state.theme.useMonet) {
+        MeshifyTheme(state.theme.useMonet) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 val destination = when {
                     state.activeChannel != null -> AppDestination.Channel(state.activeChannel)
@@ -124,7 +123,7 @@ private enum class Tab(
                                 state, onDisconnect, onClearDebugLog, { showDebugLog = true },
                                 onOpenChat, onOpenChannel, onAddChannel, onDeleteChannel,
                                 onToggleChannelPinned, onMoveChannel, onSetChannelSort,
-                                onSetTextCompression, onMonetChanged, onDarkModeChanged,
+                                onSetTextCompression, onMonetChanged,
                                 onLanguageChanged, onSetNodeName, onSendSelfAdvert,
                                 onSetRadioSettings, onRequestLocation, onSetContactSort, onSetChatSort,
                             )
@@ -166,7 +165,6 @@ private fun ConnectedShell(
     onSetChannelSort: (ChannelSort) -> Unit,
     onSetTextCompression: (TextCompressionMode) -> Unit,
     onMonetChanged: (Boolean) -> Unit,
-    onDarkModeChanged: (Boolean) -> Unit,
     onLanguageChanged: (String) -> Unit,
     onSetNodeName: (String) -> Unit,
     onSendSelfAdvert: (Boolean) -> Unit,
@@ -232,7 +230,7 @@ private fun ConnectedShell(
                             Tab.Channels -> ChannelsTab(state, onOpenChannel, onAddChannel, onDeleteChannel, onToggleChannelPinned, onMoveChannel, onSetChannelSort)
                             Tab.Messages -> MessagesTab(state, onOpenChat, onSetChatSort)
                             Tab.Map -> NodeMapScreen(state, onOpenChat, onRequestLocation)
-                            Tab.Settings -> SettingsTab(state, onDisconnect, onClearDebugLog, onShowDebug, onMonetChanged, onDarkModeChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onSetTextCompression)
+                            Tab.Settings -> SettingsTab(state, onDisconnect, onClearDebugLog, onShowDebug, onMonetChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onSetTextCompression)
                         }
                     }
                 }
