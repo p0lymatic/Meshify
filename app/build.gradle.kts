@@ -13,7 +13,7 @@ android {
         applicationId = "com.polymatic.meshify"
         minSdk = 28
         targetSdk = 37
-        versionCode = 1
+        versionCode = 3
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
