@@ -290,16 +290,10 @@ private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toStr
         )
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 2.dp, end = 16.dp, bottom = 12.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item { NodeSummary(state.node, state.contacts.size) }
-            if (state.isSyncingContacts) {
-                item {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(uiText("Синхронизация контактов…", "Syncing contacts…"), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+            item { NodeSummary(state.node, state.contacts.size, state.isSyncingContacts) }
             if (!state.isSyncingContacts && state.contacts.isEmpty()) item { EmptyMsg(uiText("Контактов пока нет", "No contacts yet")) }
             items(state.contacts, key = { it.publicKey }) { ContactCard(it, onOpenChat) { selectedContact = it } }
         }
@@ -317,7 +311,7 @@ private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toStr
 }
 
 @Composable
-private fun NodeSummary(node: NodeInfo, count: Int) {
+private fun NodeSummary(node: NodeInfo, count: Int, syncing: Boolean) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.primaryContainer, shape = RoundedCornerShape(32.dp)) {
         Column(
@@ -336,10 +330,10 @@ private fun NodeSummary(node: NodeInfo, count: Int) {
                     modifier = Modifier.weight(1f),
                 )
             }
-            Text(
-                node.firmware ?: uiText("Нода готова", "Node ready"),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            val firmware = node.firmware
+            if (firmware != null) {
+                Text(firmware, style = MaterialTheme.typography.bodyMedium)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     uiText("Известных нод: $count", "Known nodes: $count"),
@@ -354,6 +348,19 @@ private fun NodeSummary(node: NodeInfo, count: Int) {
                         Icon(Icons.Rounded.BatteryFull, uiText("Батарея", "Battery"), Modifier.size(18.dp))
                         Text("${voltage / 1000.0} V", style = MaterialTheme.typography.labelLarge)
                     }
+                }
+            }
+            if (syncing) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        uiText("Синхронизация контактов…", "Syncing contacts…"),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = colors.onPrimaryContainer,
+                        trackColor = colors.onPrimaryContainer.copy(alpha = 0.18f),
+                    )
                 }
             }
         }
