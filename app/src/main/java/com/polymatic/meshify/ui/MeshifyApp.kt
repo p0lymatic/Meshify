@@ -2,6 +2,8 @@ package com.polymatic.meshify.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -310,7 +312,9 @@ private fun DestinationIcon(destination: Tab, selected: Boolean, state: MeshUiSt
         else -> 0
     }
     BadgedBox(badge = { if (unread > 0) Badge { Text(unreadBadgeText(unread)) } }) {
-        Icon(if (selected) destination.selectedIcon else destination.unselectedIcon, null)
+        val scale by animateFloatAsState(if (selected) 1.12f else 1f, MaterialTheme.motionScheme.fastSpatialSpec())
+        Icon(if (selected) destination.selectedIcon else destination.unselectedIcon, null,
+            Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
     }
 }
 
@@ -331,6 +335,7 @@ private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toStr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun ContactsTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetContactSort: (ContactSort) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
     var selectedContact by remember { mutableStateOf<Contact?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -360,7 +365,22 @@ private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toStr
         ) {
             item { NodeSummary(state.node, state.contacts.size, state.isSyncingContacts) }
             if (!state.isSyncingContacts && state.contacts.isEmpty()) item { EmptyMsg(uiText("Контактов пока нет", "No contacts yet")) }
-            items(state.contacts, key = { it.publicKey }) { ContactCard(it, onOpenChat) { selectedContact = it } }
+            if (state.contacts.isNotEmpty()) item {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), shape = CircleShape,
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    placeholder = { Text(uiText("Имя или ключ ноды", "Node name or key")) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Rounded.Close, uiText("Очистить", "Clear"))
+                        }
+                    },
+                )
+            }
+            val matches = state.contacts.filter { it.name.contains(query.trim(), true) || it.publicKey.contains(query.trim(), true) }
+            if (query.isNotBlank() && matches.isEmpty()) item { EmptyMsg(uiText("Ноды не найдены", "No nodes found")) }
+            items(matches, key = { it.publicKey }) { ContactCard(it, onOpenChat) { selectedContact = it } }
         }
     }
     selectedContact?.let { contact ->
@@ -442,8 +462,12 @@ private fun NodeSummary(node: NodeInfo, count: Int, syncing: Boolean) {
     val avatarColor = if (isChat) colors.primaryContainer else colors.secondaryContainer
     val avatarContent = if (isChat) colors.onPrimaryContainer else colors.onSecondaryContainer
     val icon = when (c.type) { ContactType.Chat -> Icons.Rounded.Person; ContactType.Repeater -> Icons.Rounded.CellTower; ContactType.Room -> Icons.Rounded.Forum; ContactType.Sensor -> Icons.Rounded.Sensors }
-    Card(onClick = { if (isChat) onOpenChat(c) else onShowInfo(c) }) { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(avatarColor), contentAlignment = Alignment.Center) { Icon(icon, null, tint = avatarContent) }; Spacer(Modifier.width(14.dp))
+    Card(onClick = { if (isChat) onOpenChat(c) else onShowInfo(c) }) { Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (isChat) NodeAvatar(c.name, c.publicKey)
+        else Box(Modifier.size(44.dp).clip(CircleShape).background(avatarColor), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = avatarContent)
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text(c.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); if (c.favorite) { Spacer(Modifier.width(5.dp)); Icon(Icons.Rounded.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp)) } }
             Text("${c.type.label} · ${contactRouteLabel(c.hops)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -44,6 +44,10 @@ import com.polymatic.meshify.mesh.MeshProtocol
 import com.polymatic.meshify.mesh.NodeInfo
 import com.polymatic.meshify.mesh.TextCompressionMode
 import com.polymatic.meshify.ui.MeshUiState
+import com.polymatic.meshify.ui.NodeAvatar
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import com.polymatic.meshify.ui.ChatSort
 import com.polymatic.meshify.ui.ChannelSort
 import com.polymatic.meshify.ui.uiText
@@ -234,16 +238,10 @@ private fun ChannelCard(
             },
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(48.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Tag, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
+            NodeAvatar(channel.name, channel.name, channel = true)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -255,7 +253,7 @@ private fun ChannelCard(
                 }
                 if (lastMessage != null) {
                     Text(
-                        "${lastMessage.senderName}: ${lastMessage.text}",
+                        "${lastMessage.senderName}: ${builtInStickerFromWireText(lastMessage.text)?.name ?: lastMessage.text}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -384,16 +382,10 @@ private fun chatSortLabel(sort: ChatSort): String = when (sort) {
 private fun DirectMessageCard(contact: Contact, lastMessage: com.polymatic.meshify.mesh.Message?, unreadCount: Int, onOpenChat: (Contact) -> Unit) {
     Card(onClick = { onOpenChat(contact) }, shape = MaterialTheme.shapes.medium) {
         Row(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Person, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
+            NodeAvatar(contact.name, contact.publicKey)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -405,7 +397,7 @@ private fun DirectMessageCard(contact: Contact, lastMessage: com.polymatic.meshi
                 )
                 if (lastMessage != null) {
                     Text(
-                        lastMessage.text,
+                        builtInStickerFromWireText(lastMessage.text)?.name?.let { "✦ $it" } ?: lastMessage.text,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -421,7 +413,10 @@ private fun DirectMessageCard(contact: Contact, lastMessage: com.polymatic.meshi
             }
             if (unreadCount > 0) Badge { Text(if (unreadCount > 99) "99+" else unreadCount.toString()) }
             Spacer(Modifier.width(8.dp))
-            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (lastMessage != null) Text(
+                java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(lastMessage.timestamp)),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -525,12 +520,18 @@ private fun SettingsGroup(
 ) {
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     val motion = MaterialTheme.motionScheme
+    val bottom by animateDpAsState(if (expanded) 8.dp else 28.dp, motion.defaultSpatialSpec())
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, motion.defaultSpatialSpec())
+    val fill by animateColorAsState(
+        if (expanded) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        motion.defaultEffectsSpec(),
+    )
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(
             onClick = { expanded = !expanded },
-            shape = if (expanded) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
-                else MaterialTheme.shapes.extraLarge,
-            color = if (expanded) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(28.dp, 28.dp, bottom, bottom),
+            color = fill,
+            contentColor = if (expanded) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(16.dp),
@@ -540,7 +541,7 @@ private fun SettingsGroup(
                 Icon(icon, null)
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Icon(
-                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    Icons.Rounded.ExpandMore, modifier = Modifier.graphicsLayer { rotationZ = rotation },
                     contentDescription = if (expanded) uiText("Свернуть", "Collapse") else uiText("Развернуть", "Expand"),
                 )
             }
