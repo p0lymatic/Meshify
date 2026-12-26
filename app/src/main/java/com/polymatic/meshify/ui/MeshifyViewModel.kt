@@ -32,6 +32,17 @@ enum class ContactSort { RecentMessages, LastSeen, Name }
 enum class ChatSort { RecentMessages, Unread, Name }
 enum class ChannelSort { Custom, RecentMessages, Unread, Name, Slot }
 
+data class NodeSetupSettings(
+    val name: String,
+    val frequencyHz: Int,
+    val bandwidthHz: Int,
+    val spreadingFactor: Int,
+    val codingRate: Int,
+    val txPowerDbm: Int,
+)
+
+enum class NodeSetupStatus { Editing, Applying, Unconfirmed }
+
 data class MeshUiState(
     val connection: BleState = BleState.Idle,
     val devices: List<BleDevice> = emptyList(),
@@ -41,6 +52,9 @@ data class MeshUiState(
     val debugLog: List<DebugEntry> = emptyList(),
     val recentMacs: List<RecentMac> = emptyList(),
     val connectedAddress: String? = null,
+    val setupRequired: Boolean = false,
+    val setupAfterFlash: Boolean = false,
+    val setupStatus: NodeSetupStatus = NodeSetupStatus.Editing,
     val activeContact: Contact? = null,
     val messages: Map<String, List<Message>> = emptyMap(),
     val activeChannel: Channel? = null,
@@ -93,7 +107,12 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
     private val client = BleMeshClient(application.applicationContext, ::handleFrame)
     private val prefs = application.getSharedPreferences("meshify", Context.MODE_PRIVATE)
     private val stateStore = MeshStateStore(application.applicationContext)
-    private val _state = MutableStateFlow(MeshUiState())
+    private var setupTimeout: Job? = null
+    private var pendingSetup: NodeSetupSettings? = null
+    private val setupAfterFlashKey = "node_setup_after_flash"
+    private val _state = MutableStateFlow(MeshUiState(
+        setupAfterFlash = prefs.getBoolean(setupAfterFlashKey, false),
+    ))
     val state: StateFlow<MeshUiState> = _state.asStateFlow()
 
     init {
@@ -116,7 +135,7 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             client.state.collect { status ->
                 _state.update { it.copy(connection = status) }
-                if (status is BleState.Connected) synchronize()
+                if (status is BleState.Connected) synchronize() else cancelNodeSetupWrite()
             }
         }
         viewModelScope.launch { client.devices.collect { devices -> _state.update { it.copy(devices = devices) } } }
@@ -220,18 +239,107 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
 
     fun connect(device: BleDevice) {
         saveRecentMac(device.address, device.name)
-        _state.update { it.copy(connectedAddress = device.address) }
+        prepareNodeConnection(device.address)
         client.connect(device)
     }
 
     fun connectByAddress(address: String) {
         val mac = address.trim().uppercase()
         saveRecentMac(mac, "")
-        _state.update { it.copy(connectedAddress = mac) }
+        prepareNodeConnection(mac)
         client.connectByAddress(mac)
     }
 
+    private fun setupKey(address: String) = "node_setup_completed_${address.uppercase()}"
+
+    private fun prepareNodeConnection(address: String) {
+        cancelNodeSetupWrite()
+        _state.update {
+            it.copy(
+                connectedAddress = address,
+                node = NodeInfo(),
+                setupRequired = it.setupAfterFlash || !prefs.getBoolean(setupKey(address), false),
+                setupStatus = NodeSetupStatus.Editing,
+            )
+        }
+    }
+
+    fun setupAfterCompanionFlash() {
+        prefs.edit().putBoolean(setupAfterFlashKey, true).apply()
+        _state.update { it.copy(setupAfterFlash = true) }
+        disconnect()
+    }
+
+    fun postponeNodeSetup() {
+        if (pendingSetup != null) return
+        _state.update { it.copy(setupRequired = false) }
+    }
+
+    fun applyNodeSetup(settings: NodeSetupSettings) {
+        val current = _state.value
+        if (!current.setupRequired || current.connection !is BleState.Connected ||
+            current.node.publicKey == null || pendingSetup != null
+        ) return
+        val name = settings.name.trim()
+        if (name.isEmpty() || '\u0000' in name ||
+            name.encodeToByteArray().size > MeshProtocol.maxNodeNameBytes ||
+            settings.txPowerDbm !in 0..(current.node.maxTxPowerDbm ?: 22) ||
+            settings.codingRate !in 5..8
+        ) return
+
+        val deviceCodingRate = if ((current.node.codingRate ?: settings.codingRate) in 1..4) {
+            settings.codingRate - 4
+        } else settings.codingRate
+        val radioFrame = try {
+            MeshProtocol.setRadioParams(
+                settings.frequencyHz, settings.bandwidthHz, settings.spreadingFactor, deviceCodingRate,
+            )
+        } catch (_: IllegalArgumentException) {
+            _state.update { it.copy(setupStatus = NodeSetupStatus.Unconfirmed) }
+            return
+        }
+        pendingSetup = settings.copy(name = name)
+        _state.update { it.copy(setupStatus = NodeSetupStatus.Applying) }
+        client.write(MeshProtocol.setNodeName(name))
+        client.write(radioFrame)
+        client.write(MeshProtocol.setRadioTxPower(settings.txPowerDbm))
+        // The BLE client writes in FIFO order. Self-info reports the applied values.
+        client.write(MeshProtocol.appStart())
+        setupTimeout = viewModelScope.launch {
+            delay(5_000)
+            pendingSetup = null
+            _state.update { it.copy(setupStatus = NodeSetupStatus.Unconfirmed) }
+        }
+    }
+
+    private fun confirmNodeSetup(node: NodeInfo) {
+        val expected = pendingSetup ?: return
+        val current = _state.value
+        val address = current.connectedAddress ?: return
+        if (current.connection !is BleState.Connected || node.publicKey == null ||
+            node.publicKey != current.node.publicKey
+        ) return
+        val codingRate = node.codingRate?.let { if (it in 1..4) it + 4 else it }
+        if (node.name != expected.name || node.frequencyHz != expected.frequencyHz ||
+            node.bandwidthHz != expected.bandwidthHz || node.spreadingFactor != expected.spreadingFactor ||
+            codingRate != expected.codingRate || node.txPowerDbm != expected.txPowerDbm
+        ) return
+
+        cancelNodeSetupWrite()
+        prefs.edit().putBoolean(setupKey(address), true).remove(setupAfterFlashKey).apply()
+        _state.update {
+            it.copy(setupRequired = false, setupAfterFlash = false, setupStatus = NodeSetupStatus.Editing)
+        }
+    }
+
+    private fun cancelNodeSetupWrite() {
+        setupTimeout?.cancel()
+        setupTimeout = null
+        pendingSetup = null
+    }
+
     fun disconnect() {
+        cancelNodeSetupWrite()
         cancelTransientWork()
         deviceScope = null
         contacts.clear()
@@ -249,6 +357,8 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
             node = NodeInfo(),
             isSyncingContacts = false,
             connectedAddress = null,
+            setupRequired = false,
+            setupStatus = NodeSetupStatus.Editing,
             contactUnread = emptyMap(),
             channelUnread = emptyMap(),
         ) }
@@ -544,6 +654,7 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
                 startQueuedMessageSync()
             }
             is MeshEvent.NodeUpdated -> {
+                confirmNodeSetup(event.node)
                 _state.update {
                     it.copy(node = it.node.copy(
                         name = event.node.name ?: it.node.name,
