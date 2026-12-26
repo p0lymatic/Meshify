@@ -454,41 +454,57 @@ fun SettingsTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Text(uiText("Настройки", "Settings"), style = emphasizedHeadline) }
-        item { SectionHeader(uiText("Нода", "Node")) }
-        item { NodeInfoCard(state.node, onSetNodeName, onSendSelfAdvert, onSetRadioSettings) }
-        item { SectionHeader(uiText("Оформление", "Appearance")) }
-        item { ThemeCard(state.theme.useMonet, state.theme.languageTag, onMonetChanged, onLanguageChanged) }
-        item { SectionHeader(uiText("Клиентоспецифичное", "Client-specific")) }
-        item { ClientSpecificCard(state.clientSpecific.textCompression, onSetTextCompression) }
-        item { SectionHeader(uiText("Подключение", "Connection")) }
-        item { ConnectionCard(state, onDisconnect) }
-        item { SectionHeader(uiText("Прошивка", "Firmware")) }
         item {
-            Card(
-                onClick = { showFirmwareFlasher = true },
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.Memory, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(uiText("Прошивка ESP", "ESP firmware"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(uiText("USB-OTG, официальный каталог MeshCore", "USB-OTG, official MeshCore catalogue"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            SettingsGroup(uiText("Приложение", "App")) {
+                ThemeCard(state.theme.useMonet, state.theme.languageTag, onMonetChanged, onLanguageChanged)
+                ClientSpecificCard(state.clientSpecific.textCompression, onSetTextCompression)
             }
         }
-        item { SectionHeader(uiText("Отладка", "Debug")) }
-        item { DebugCard(state.debugLog.size, onShowDebugLog, onClearDebugLog) }
-        item { SectionHeader(uiText("О приложении", "About")) }
-        item { AboutCard() }
+        item {
+            SettingsGroup(uiText("Устройство", "Device")) {
+                NodeInfoCard(state.node, onSetNodeName, onSendSelfAdvert, onSetRadioSettings)
+                ConnectionCard(state, onDisconnect)
+            }
+        }
+        item {
+            SettingsGroup(uiText("Обслуживание", "Maintenance")) {
+                Card(
+                    onClick = { showFirmwareFlasher = true },
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Rounded.Memory, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(uiText("Прошивка ESP", "ESP firmware"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(uiText("USB-OTG, официальный каталог MeshCore", "USB-OTG, official MeshCore catalogue"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                DebugCard(state.debugLog.size, onShowDebugLog, onClearDebugLog)
+            }
+        }
+        item {
+            SettingsGroup(uiText("О приложении", "About")) { AboutCard() }
+        }
         item { Spacer(Modifier.height(32.dp)) }
     }
     if (showFirmwareFlasher) FirmwareFlasherSheet(currentNode = state.node) { showFirmwareFlasher = false }
+}
+
+@Composable
+private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SectionHeader(title)
+        content()
+    }
 }
 
 @Composable
