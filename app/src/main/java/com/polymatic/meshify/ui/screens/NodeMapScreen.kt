@@ -45,6 +45,10 @@ import com.polymatic.meshify.mesh.ContactType
 import com.polymatic.meshify.ui.MeshUiState
 import com.polymatic.meshify.ui.uiText
 import kotlinx.coroutines.launch
+import kotlin.math.*
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint as OsmGeoPoint
@@ -56,6 +60,7 @@ private const val PREF_MAP_PIN_SCALE = "map_pin_scale"
 private const val PREF_MAP_LABEL_SCALE = "map_label_scale"
 private const val PREF_MAP_SHOW_LABELS = "map_show_labels"
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NodeMapScreen(
     state: MeshUiState,
@@ -65,6 +70,7 @@ fun NodeMapScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val service = remember { LineOfSightService() }
+    var overlapping by remember { mutableStateOf<List<Contact>>(emptyList()) }
     var selected by remember { mutableStateOf<Contact?>(null) }
     var result by remember { mutableStateOf<LosResult?>(null) }
     var checking by remember { mutableStateOf(false) }
@@ -138,6 +144,7 @@ fun NodeMapScreen(
                     los = result,
                     losTarget = selected?.toGeoPoint(),
                     onContactSelected = { selected = it },
+                    onOverlappingContacts = { overlapping = it },
                     onMapReady = { mapView = it },
                 )
                 MapSearchField(
@@ -195,6 +202,21 @@ fun NodeMapScreen(
             onDismiss = { showDisplayOptions = false },
         )
     }
+    if (overlapping.isNotEmpty()) {
+        ModalBottomSheet(onDismissRequest = { overlapping = emptyList() }) {
+            androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(16.dp)) {
+                item {
+                    Text(uiText("Ноды в этой точке", "Nodes at this location"), style = MaterialTheme.typography.titleLarge)
+                }
+                items(overlapping.size) { index ->
+                    val contact = overlapping[index]
+                    TextButton(onClick = { overlapping = emptyList(); selected = contact }) {
+                        Text(contact.mapLabel())
+                    }
+                }
+            }
+        }
+    }
     selected?.let { contact ->
         ContactDetailsSheet(
             contact = contact,
@@ -230,6 +252,7 @@ private fun OsmMap(
     los: LosResult?,
     losTarget: GeoPoint?,
     onContactSelected: (Contact) -> Unit,
+    onOverlappingContacts: (List<Contact>) -> Unit,
     onMapReady: (MapView) -> Unit,
 ) {
     val context = LocalContext.current
@@ -239,6 +262,12 @@ private fun OsmMap(
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary.toArgb()
     val onSecondaryColor = MaterialTheme.colorScheme.onSecondary.toArgb()
     val onErrorColor = MaterialTheme.colorScheme.onError.toArgb()
+    val groupColor = MaterialTheme.colorScheme.tertiaryContainer.toArgb()
+    val onGroupColor = MaterialTheme.colorScheme.onTertiaryContainer.toArgb()
+    var zoom by remember { mutableIntStateOf(11) }
+    val clusterRadius = 56f * context.resources.displayMetrics.density
+    val clusters = remember(contacts, zoom, clusterRadius) { clusterContacts(contacts, zoom, clusterRadius) }
+    val groupTitle = uiText("Нод", "Nodes")
     val selfLabel = uiText("Моя нода", "My node")
     AndroidView(
         modifier = modifier,
@@ -250,10 +279,18 @@ private fun OsmMap(
                 setMultiTouchControls(true)
                 controller.setZoom(11.0)
                 controller.setCenter(initialCenter.toOsm())
+                addMapListener(object : MapListener {
+                    override fun onScroll(event: ScrollEvent?) = false
+                    override fun onZoom(event: ZoomEvent): Boolean {
+                        zoom = floor(event.zoomLevel).toInt()
+                        return false
+                    }
+                })
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 onMapReady(this)
             }
         },
+        onRelease = { it.onDetach() },
         update = { map ->
             map.overlayManager.tilesOverlay.setColorFilter(mapTileFilter(darkTiles))
             map.overlays.clear()
@@ -276,7 +313,28 @@ private fun OsmMap(
                     icon = artwork.drawable; setAnchor(Marker.ANCHOR_CENTER, artwork.anchorY)
                 }.also(map.overlays::add)
             }
-            contacts.forEach { contact ->
+            clusters.forEach { group ->
+                if (group.size > 1) {
+                    val point = group.first().toGeoPoint()!!.toOsm()
+                    Marker(map).apply {
+                        position = point
+                        title = "$groupTitle · ${group.size}"
+                        icon = clusterDrawable(context, group.size, groupColor, onGroupColor)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        setOnMarkerClickListener { _, _ ->
+                            val maxZoom = floor(map.maxZoomLevel).toInt()
+                            val splitZoom = ((zoom + 1)..maxZoom).firstOrNull {
+                                clusterContacts(group, it, clusterRadius).size > 1
+                            }
+                            if (splitZoom != null) map.controller.animateTo(point, splitZoom.toDouble(), null)
+                            else if (zoom < maxZoom) map.controller.animateTo(point, maxZoom.toDouble(), null)
+                            else onOverlappingContacts(group)
+                            true
+                        }
+                    }.also(map.overlays::add)
+                    return@forEach
+                }
+                val contact = group.single()
                 Marker(map).apply {
                     position = contact.toGeoPoint()!!.toOsm(); title = contact.name; subDescription = contact.type.label
                     val kind = when (contact.type) {
@@ -305,6 +363,59 @@ private fun OsmMap(
             map.invalidate()
         },
     )
+}
+
+// Group projected markers by proximity to an anchor. Wrapping keeps neighbors across 180° together.
+private fun clusterContacts(contacts: List<Contact>, zoom: Int, radius: Float): List<List<Contact>> {
+    val world = TileSourceFactory.MAPNIK.tileSizePixels * 2.0.pow(zoom)
+    val cellsPerAxis = maxOf(1, floor(world / radius).toInt())
+    val cellSize = world / cellsPerAxis
+    val buckets = mutableMapOf<Pair<Int, Int>, MutableList<ClusterAnchor>>()
+    val clusters = mutableListOf<ClusterAnchor>()
+    for (contact in contacts) {
+        val x = ((contact.longitude + 180) / 360 * world).mod(world)
+        val sine = sin(Math.toRadians(contact.latitude.coerceIn(-85.051128, 85.051128)))
+        val y = (.5 - ln((1 + sine) / (1 - sine)) / (4 * PI)) * world
+        val column = (x / cellSize).toInt()
+        val row = (y / cellSize).toInt()
+        val nearby = (-1..1).asSequence().flatMap { dx ->
+            (-1..1).asSequence().flatMap { dy ->
+                buckets[(column + dx).mod(cellsPerAxis) to (row + dy)].orEmpty().asSequence()
+            }
+        }.firstOrNull { anchor ->
+            val dx = abs(x - anchor.x)
+            hypot(minOf(dx, world - dx), y - anchor.y) < radius
+        }
+        if (nearby != null) {
+            nearby.contacts.add(contact)
+        } else {
+            val anchor = ClusterAnchor(x, y, mutableListOf(contact))
+            clusters.add(anchor)
+            buckets.getOrPut(column to row) { mutableListOf() }.add(anchor)
+        }
+    }
+    return clusters.map { it.contacts }
+}
+
+private data class ClusterAnchor(val x: Double, val y: Double, val contacts: MutableList<Contact>)
+
+private fun clusterDrawable(context: Context, count: Int, fill: Int, ink: Int): BitmapDrawable {
+    val density = context.resources.displayMetrics.density
+    val size = (48 * density).roundToInt()
+    val center = size / 2f
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val canvas = Canvas(bitmap)
+    paint.color = ink
+    canvas.drawCircle(center, center, center, paint)
+    paint.color = fill
+    canvas.drawCircle(center, center, center - 2 * density, paint)
+    paint.color = ink
+    paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+    paint.textAlign = Paint.Align.CENTER
+    paint.textSize = 14 * density
+    canvas.drawText(if (count > 999) "999+" else count.toString(), center, center - (paint.ascent() + paint.descent()) / 2, paint)
+    return BitmapDrawable(context.resources, bitmap)
 }
 
 /** Mirrors MCOA's OSM Dark preset without introducing another tile provider. */
