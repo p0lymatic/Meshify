@@ -81,8 +81,10 @@ private enum class Tab(
     onSetChatSort: (ChatSort) -> Unit,
     onPostponeNodeSetup: () -> Unit,
     onApplyNodeSetup: (NodeSetupSettings) -> Unit,
+    onSetupAfterCompanionFlash: () -> Unit,
 ) {
     var showDebugLog by remember { mutableStateOf(false) }
+    var showFirmwareFlasher by rememberSaveable { mutableStateOf(false) }
     val homeState = rememberSaveableStateHolder()
     CompositionLocalProvider(LocalLanguageTag provides state.theme.languageTag) {
         MeshifyTheme(state.theme.useMonet) {
@@ -148,16 +150,28 @@ private enum class Tab(
                                 onSetTextCompression, onMonetChanged,
                                 onLanguageChanged, onSetNodeName, onSendSelfAdvert,
                                 onSetRadioSettings, onRequestLocation, onSetContactSort, onSetChatSort,
+                                { showFirmwareFlasher = true },
                             )
                         }
                         AppDestination.Scanner -> ScannerScreen(
                             state, onRequestPermissions, onToggleScan, onConnect,
                             onConnectByAddress, onRemoveRecentMac, { showDebugLog = true },
+                            { showFirmwareFlasher = true },
                         )
                     }
                 }
             }
             if (showDebugLog) DebugLogDialog(state.debugLog) { showDebugLog = false }
+            if (showFirmwareFlasher) {
+                FirmwareFlasherSheet(
+                    currentNode = state.node,
+                    onCompanionFlashed = {
+                        showFirmwareFlasher = false
+                        onSetupAfterCompanionFlash()
+                    },
+                    onDismiss = { showFirmwareFlasher = false },
+                )
+            }
         }
     }
 }
@@ -195,6 +209,7 @@ private fun ConnectedShell(
     onRequestLocation: (() -> Unit) -> Unit,
     onSetContactSort: (ContactSort) -> Unit,
     onSetChatSort: (ChatSort) -> Unit,
+    onOpenFirmwareFlasher: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabState = rememberSaveableStateHolder()
@@ -277,7 +292,7 @@ private fun ConnectedShell(
                             Tab.Channels -> ChannelsTab(state, onOpenChannel, onAddChannel, onDeleteChannel, onToggleChannelPinned, onMoveChannel, onSetChannelSort)
                             Tab.Messages -> MessagesTab(state, onOpenChat, onSetChatSort)
                             Tab.Map -> NodeMapScreen(state, onOpenChat, onRequestLocation)
-                            Tab.Settings -> SettingsTab(state, onDisconnect, onClearDebugLog, onShowDebug, onMonetChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onSetTextCompression)
+                            Tab.Settings -> SettingsTab(state, onDisconnect, onClearDebugLog, onShowDebug, onMonetChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onSetTextCompression, onOpenFirmwareFlasher)
                         }
                     }
                 }
@@ -453,7 +468,7 @@ private fun contactRouteLabel(hops: Int) = when {
 // ── Scanner screen ─────────────────────────────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun ScannerScreen(state: MeshUiState, onPerms: () -> Unit, onToggle: () -> Unit, onConnect: (BleDevice) -> Unit, onConnectAddr: (String) -> Unit, onRemoveRecent: (String) -> Unit, showDebug: () -> Unit) {
+@Composable private fun ScannerScreen(state: MeshUiState, onPerms: () -> Unit, onToggle: () -> Unit, onConnect: (BleDevice) -> Unit, onConnectAddr: (String) -> Unit, onRemoveRecent: (String) -> Unit, showDebug: () -> Unit, onOpenFirmwareFlasher: () -> Unit) {
     val isScanning = state.connection is BleState.Scanning
     val meshDevices = state.devices.filter { it.isMeshCore }
     val otherDevices = state.devices.filterNot { it.isMeshCore }
@@ -463,6 +478,9 @@ private fun contactRouteLabel(hops: Int) = when {
             TopAppBar(
                 title = { Text(if (showSetup) uiText("Настройка ноды", "Node setup") else "Meshify") },
                 actions = {
+                    IconButton(onClick = onOpenFirmwareFlasher) {
+                        Icon(Icons.Rounded.Memory, uiText("Прошивка ESP", "ESP firmware"))
+                    }
                     IconButton(onClick = showDebug) {
                         Icon(Icons.Rounded.BugReport, uiText("Журнал BLE", "BLE log"))
                     }
@@ -481,6 +499,13 @@ private fun contactRouteLabel(hops: Int) = when {
                         Text(uiText("Шаг 1 из 4", "Step 1 of 4"), style = MaterialTheme.typography.labelLarge)
                         LinearProgressIndicator(progress = { 0.25f }, modifier = Modifier.fillMaxWidth())
                         Text(uiText("Подключите ноду", "Connect your node"), style = MaterialTheme.typography.headlineSmall)
+                        if (state.setupAfterFlash) {
+                            Text(
+                                uiText("Прошивка завершена. Найдите прошитую ноду по Bluetooth.",
+                                    "Flash complete. Find the flashed node over Bluetooth."),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                     }
                 }
                 item(key = "status") { StatusCard(state.connection, if (isScanning) onToggle else onPerms) }

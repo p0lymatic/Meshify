@@ -85,7 +85,11 @@ import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FirmwareFlasherSheet(currentNode: NodeInfo, onDismiss: () -> Unit) {
+fun FirmwareFlasherSheet(
+    currentNode: NodeInfo,
+    onCompanionFlashed: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { FirmwareCatalogRepository() }
@@ -307,9 +311,16 @@ fun FirmwareFlasherSheet(currentNode: NodeInfo, onDismiss: () -> Unit) {
                                 progressFraction = state.totalBytes.takeIf { it > 0 }
                                     ?.let { state.writtenBytes.toFloat() / it }
                             }
-                        }.onSuccess { progress = "Прошивка завершена"; progressFraction = 1f }
-                            .onFailure { progress = "Ошибка: ${it.message ?: "неизвестная ошибка"}" }
-                        isFlashing = false
+                        }.onSuccess {
+                            progress = "Прошивка завершена"
+                            progressFraction = 1f
+                        }.onFailure { progress = "Ошибка: ${it.message ?: "неизвестная ошибка"}" }
+                            .also { result ->
+                                isFlashing = false
+                                if (result.isSuccess && image.release.role == FirmwareRole.CompanionFirmware) {
+                                    onCompanionFlashed()
+                                }
+                            }
                     }
                 }, enabled = confirmationSeconds == 0) {
                     Text(if (confirmationSeconds > 0) "Прочтите предупреждение: $confirmationSeconds" else if (isMergedImage) "Прошить merged" else "Установить")

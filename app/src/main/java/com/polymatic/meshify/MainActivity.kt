@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
                 onSetRadioSettings = viewModel::setRadioSettings,
                 onPostponeNodeSetup = viewModel::postponeNodeSetup,
                 onApplyNodeSetup = viewModel::applyNodeSetup,
+                onSetupAfterCompanionFlash = viewModel::setupAfterCompanionFlash,
                 onRequestLocation = ::requestLocationPermission,
                 onSetContactSort = viewModel::setContactSort,
                 onSetChatSort = viewModel::setChatSort,

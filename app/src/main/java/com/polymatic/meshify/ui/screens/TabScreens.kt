@@ -459,8 +459,8 @@ fun SettingsTab(
     onSendSelfAdvert: (Boolean) -> Unit,
     onSetRadioSettings: (Int, Int, Int, Int, Int) -> Unit,
     onSetTextCompression: (TextCompressionMode) -> Unit,
+    onOpenFirmwareFlasher: () -> Unit,
 ) {
-    var showFirmwareFlasher by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
         MediumFlexibleTopAppBar(
@@ -487,7 +487,7 @@ fun SettingsTab(
             item {
                 SettingsGroup(uiText("Обслуживание", "Maintenance"), Icons.Rounded.Build) {
                     Card(
-                        onClick = { showFirmwareFlasher = true },
+                        onClick = onOpenFirmwareFlasher,
                         shape = MaterialTheme.shapes.medium,
                     ) {
                         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -512,7 +512,6 @@ fun SettingsTab(
             item { Spacer(Modifier.height(32.dp)) }
         }
     }
-    if (showFirmwareFlasher) FirmwareFlasherSheet(currentNode = state.node) { showFirmwareFlasher = false }
 }
 
 @Composable
