@@ -12,6 +12,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -125,7 +128,7 @@ fun ChatScreen(
                             reverseLayout = true,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             val newestFirst = messages.asReversed()
                             itemsIndexed(newestFirst, key = { _, message -> message.messageId }) { index, message ->
@@ -219,7 +222,11 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
     val motion = MaterialTheme.motionScheme
     val outgoing = message.isOutgoing
     val stickerOnly = isStandaloneBuiltInSticker(message.text)
-    val background = if (outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    val background = when {
+        stickerOnly -> MaterialTheme.colorScheme.tertiaryContainer
+        outgoing -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
     val foreground = if (outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start) {
@@ -232,15 +239,9 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
             Column(Modifier.padding(if (stickerOnly) 4.dp else 0.dp).padding(start = if (stickerOnly) 0.dp else 13.dp, end = if (stickerOnly) 0.dp else 11.dp, top = if (stickerOnly) 0.dp else 9.dp, bottom = if (stickerOnly) 0.dp else 7.dp)) {
                 MediaMessageContent(message.text, foreground)
                 if (!stickerOnly) {
-                Spacer(Modifier.height(5.dp))
-                RoutePathSummary(
-                    pathLength = message.pathLength,
-                    pathBytes = message.pathBytes,
-                    hashWidth = null,
-                    tint = foreground,
-                    modifier = Modifier.align(Alignment.End),
-                )
-                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Spacer(Modifier.height(3.dp))
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CompactRoute(message.pathLength, foreground)
                     Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = .68f))
                     if (outgoing) {
                         MessageStatusIcon(message.status, foreground.copy(alpha = .75f))
@@ -382,17 +383,30 @@ private fun StickerPickerSheet(onDismiss: () -> Unit, onStickerSelected: (String
             OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text(uiText("Поиск по наборам и стикерам", "Search packs and stickers")) })
             Spacer(Modifier.height(10.dp))
             Text(BuiltInStickers.packName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            LazyColumn(
+            if (stickers.isEmpty()) {
+                Text(
+                    uiText("Стикеры не найдены", "No stickers found"),
+                    modifier = Modifier.padding(vertical = 24.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(88.dp),
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(vertical = 10.dp),
+                contentPadding = PaddingValues(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(stickers, key = { it.id }) { sticker ->
-                    ListItem(
-                        headlineContent = { Text(sticker.name) },
-                        supportingContent = { Text(sticker.wireText) },
-                        leadingContent = { BuiltInStickerImage(sticker, Modifier.size(46.dp)) },
-                        modifier = Modifier.clickable { onStickerSelected(sticker.wireText) },
-                    )
+                    Surface(
+                        onClick = { onStickerSelected(sticker.wireText) },
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                    ) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                            BuiltInStickerImage(sticker, Modifier.fillMaxSize(.75f))
+                        }
+                    }
                 }
             }
         }
@@ -501,48 +515,14 @@ internal fun routePathIdentifiers(pathLength: Int?, pathBytes: ByteArray, hashWi
 }
 
 @Composable
-internal fun RoutePathSummary(
-    pathLength: Int?,
-    pathBytes: ByteArray,
-    hashWidth: Int?,
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    if (pathLength == null) return
-    val identifiers = routePathIdentifiers(pathLength, pathBytes, hashWidth)
-    when {
-        pathLength < 0 -> Text(
-            uiText("flood-маршрут", "flood route"),
-            modifier = modifier,
-            style = MaterialTheme.typography.labelSmall,
-            color = tint.copy(alpha = .68f),
-        )
-        pathLength == 0 -> Text(
-            uiText("Прямой маршрут", "Direct route"),
-            modifier = modifier,
-            style = MaterialTheme.typography.labelSmall,
-            color = tint.copy(alpha = .68f),
-        )
-        else -> Column(modifier = modifier, horizontalAlignment = Alignment.End) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Rounded.Route, null, Modifier.size(13.dp), tint = tint.copy(alpha = .62f))
-                Text(
-                    uiText("$pathLength ${hopWord(pathLength)}", "$pathLength ${if (pathLength == 1) "hop" else "hops"}"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tint.copy(alpha = .68f),
-                )
-            }
-            if (identifiers.isNotEmpty()) {
-                Text(
-                    uiText("через ${identifiers.joinToString(",")}", "via ${identifiers.joinToString(",")}"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tint.copy(alpha = .62f),
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-            }
-        }
+internal fun CompactRoute(pathLength: Int?, tint: Color) {
+    val label = when {
+        pathLength == null -> return
+        pathLength < 0 -> uiText("Flood", "Flood")
+        pathLength == 0 -> uiText("Прямой", "Direct")
+        else -> uiText("$pathLength ${hopWord(pathLength)}", "$pathLength ${if (pathLength == 1) "hop" else "hops"}")
     }
+    Text(label, style = MaterialTheme.typography.labelSmall, color = tint.copy(alpha = .8f))
 }
 
 private fun hopWord(count: Int): String = when {

@@ -102,14 +102,17 @@ fun ChannelChatScreen(
                             reverseLayout = true,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             val newestFirst = messages.asReversed()
                             itemsIndexed(newestFirst, key = { _, message -> message.messageId }) { index, message ->
                                 Column(Modifier.animateItem()) {
                                     val older = newestFirst.getOrNull(index + 1)
                                     ConversationDayDivider(message.timestamp, older?.timestamp)
-                                    ChannelMessageBubble(message)
+                                    val sameSender = older != null && !older.isOutgoing && older.senderName == message.senderName &&
+                                        message.timestamp - older.timestamp in 0L..120_000L &&
+                                        !isStandaloneBuiltInSticker(older.text)
+                                    ChannelMessageBubble(message, showSender = !sameSender)
                                 }
                             }
                         }
@@ -137,12 +140,16 @@ fun ChannelChatScreen(
 }
 
 @Composable
-private fun ChannelMessageBubble(message: ChannelMessage) {
+private fun ChannelMessageBubble(message: ChannelMessage, showSender: Boolean) {
     var expanded by remember(message.messageId) { mutableStateOf(false) }
     val motion = MaterialTheme.motionScheme
     val outgoing = message.isOutgoing
     val stickerOnly = isStandaloneBuiltInSticker(message.text)
-    val background = if (outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    val background = when {
+        stickerOnly -> MaterialTheme.colorScheme.tertiaryContainer
+        outgoing -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
     val foreground = if (outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start) {
@@ -153,21 +160,14 @@ private fun ChannelMessageBubble(message: ChannelMessage) {
                 .clickable { expanded = !expanded },
         ) {
             Column(Modifier.padding(start = if (stickerOnly) 4.dp else 13.dp, end = if (stickerOnly) 4.dp else 11.dp, top = if (stickerOnly) 4.dp else 8.dp, bottom = if (stickerOnly) 4.dp else 7.dp)) {
-                if (!stickerOnly && !outgoing && message.senderName.isNotBlank()) {
+                if (!stickerOnly && !outgoing && showSender && message.senderName.isNotBlank()) {
                     Text(message.senderName, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(2.dp))
                 }
                 MediaMessageContent(message.text, foreground)
                 if (!stickerOnly) {
-                Spacer(Modifier.height(5.dp))
-                RoutePathSummary(
-                    pathLength = message.pathLength,
-                    pathBytes = message.pathBytes,
-                    hashWidth = message.pathHashWidth,
-                    tint = foreground,
-                    modifier = Modifier.align(Alignment.End),
-                )
-                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Spacer(Modifier.height(3.dp))
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (message.repeatCount > 0) {
                         Icon(Icons.Rounded.CellTower, null, Modifier.size(13.dp), tint = foreground.copy(alpha = .62f))
                         Text(
@@ -176,6 +176,7 @@ private fun ChannelMessageBubble(message: ChannelMessage) {
                             color = foreground.copy(alpha = .68f),
                         )
                     }
+                    CompactRoute(message.pathLength, foreground)
                     Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = .68f))
                     if (outgoing) ChannelStatusIcon(message.status, foreground)
                 }
