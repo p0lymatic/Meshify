@@ -78,12 +78,12 @@ fun ChannelsTab(
     val nextFreeIndex = state.channels.firstOrNull { it.isEmpty }?.index ?: -1
     val noFreeSlotsMessage = uiText("Все 8 слотов каналов заняты", "All 8 channel slots are occupied")
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(uiText("Каналы", "Channels")) },
+            TopAppBar(
+                title = { Text(uiText("Каналы", "Channels"), fontWeight = FontWeight.Bold) },
                 scrollBehavior = scrollBehavior,
                 actions = {
                     Box {
@@ -324,10 +324,10 @@ fun MessagesTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetChatSort
             ChatSort.Name -> compareBy<Contact> { it.name.lowercase() }
         }.thenBy { it.name.lowercase() },
     )
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
-        MediumFlexibleTopAppBar(
-            title = { Text(uiText("Чаты", "Chats")) },
+        TopAppBar(
+            title = { Text(uiText("Чаты", "Chats"), fontWeight = FontWeight.Bold) },
             scrollBehavior = scrollBehavior,
             actions = {
                 Box {
@@ -458,10 +458,10 @@ fun SettingsTab(
     onSetTextCompression: (TextCompressionMode) -> Unit,
     onOpenFirmwareFlasher: () -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
-        MediumFlexibleTopAppBar(
-            title = { Text(uiText("Настройки", "Settings")) },
+        TopAppBar(
+            title = { Text(uiText("Настройки", "Settings"), fontWeight = FontWeight.Bold) },
             scrollBehavior = scrollBehavior,
         )
         LazyColumn(

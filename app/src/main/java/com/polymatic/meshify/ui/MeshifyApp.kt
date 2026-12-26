@@ -338,11 +338,11 @@ private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toStr
     var query by rememberSaveable { mutableStateOf("") }
     var selectedContact by remember { mutableStateOf<Contact?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
-        MediumFlexibleTopAppBar(
+        TopAppBar(
             scrollBehavior = scrollBehavior,
-            title = { Text(uiText("Контакты", "Contacts")) },
+            title = { Text(uiText("Контакты", "Contacts"), fontWeight = FontWeight.Bold) },
             actions = {
                 Box {
                     IconButton(onClick = { showSortMenu = true }) { Icon(Icons.Rounded.Sort, "Сортировка контактов") }
@@ -400,7 +400,7 @@ private fun NodeSummary(node: NodeInfo, count: Int, syncing: Boolean) {
     val colors = MaterialTheme.colorScheme
     Surface(color = colors.surfaceContainer, shape = RoundedCornerShape(28.dp)) {
         Column(
-            Modifier.fillMaxWidth().padding(20.dp),
+            Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -413,15 +413,10 @@ private fun NodeSummary(node: NodeInfo, count: Int, syncing: Boolean) {
                         Icon(Icons.Rounded.Hub, null)
                     }
                 }
-                Text(
-                    node.name ?: "MeshCore",
-                    style = emphasizedHeadline,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            val firmware = node.firmware
-            if (firmware != null) {
-                Text(firmware, style = MaterialTheme.typography.bodyMedium)
+                Column(Modifier.weight(1f)) {
+                    Text(node.name ?: "MeshCore", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    node.firmware?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
