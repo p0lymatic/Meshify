@@ -58,6 +58,7 @@ fun ChannelChatScreen(
     }
 
     Scaffold(
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
         topBar = {
             TopAppBar(
                 title = {
@@ -70,37 +71,42 @@ fun ChannelChatScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Box(Modifier.weight(1f)) {
-                if (messages.isEmpty()) {
-                    EmptyChannelState(channel)
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        reverseLayout = true,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        items(messages.asReversed(), key = { it.messageId }) { message -> ChannelMessageBubble(message) }
+        Box(
+            Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    if (messages.isEmpty()) {
+                        EmptyChannelState(channel)
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            reverseLayout = true,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(messages.asReversed(), key = { it.messageId }) { message -> ChannelMessageBubble(message) }
+                        }
                     }
                 }
+                MessageComposer(
+                    modifier = Modifier.imePadding().navigationBarsPadding(),
+                    value = inputText,
+                    placeholder = "Сообщение в #${channel.name}",
+                    maxBytes = MeshProtocol.maxChannelMessageBytes,
+                    compressionMode = compressionMode,
+                    onValueChange = { inputText = it },
+                    onSend = {
+                        val text = inputText.trim()
+                        if (text.isNotEmpty()) {
+                            onSendMessage(text)
+                            inputText = ""
+                        }
+                    },
+                )
             }
-            MessageComposer(
-                modifier = Modifier.imePadding().navigationBarsPadding(),
-                value = inputText,
-                placeholder = "Сообщение в #${channel.name}",
-                maxBytes = MeshProtocol.maxChannelMessageBytes,
-                compressionMode = compressionMode,
-                onValueChange = { inputText = it },
-                onSend = {
-                    val text = inputText.trim()
-                    if (text.isNotEmpty()) {
-                        onSendMessage(text)
-                        inputText = ""
-                    }
-                },
-            )
         }
     }
 }
@@ -124,7 +130,7 @@ private fun ChannelMessageBubble(message: ChannelMessage) {
     var expanded by remember(message.messageId) { mutableStateOf(false) }
     val outgoing = message.isOutgoing
     val stickerOnly = isStandaloneBuiltInSticker(message.text)
-    val background = if (outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val background = if (outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
     val foreground = if (outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start) {

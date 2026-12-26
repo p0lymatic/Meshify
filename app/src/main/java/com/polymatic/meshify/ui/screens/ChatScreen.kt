@@ -67,6 +67,7 @@ fun ChatScreen(
     }
 
     Scaffold(
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
         topBar = {
             TopAppBar(
                 title = {
@@ -85,39 +86,44 @@ fun ChatScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Box(Modifier.weight(1f)) {
-                if (messages.isEmpty()) {
-                    EmptyMessageState(contact)
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        reverseLayout = true,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        items(messages.asReversed(), key = { it.messageId }) { message ->
-                            MessageBubble(message, onRetry = { onRetryMessage(message.messageId) })
+        Box(
+            Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    if (messages.isEmpty()) {
+                        EmptyMessageState(contact)
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            reverseLayout = true,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(messages.asReversed(), key = { it.messageId }) { message ->
+                                MessageBubble(message, onRetry = { onRetryMessage(message.messageId) })
+                            }
                         }
                     }
                 }
+                MessageComposer(
+                    modifier = Modifier.imePadding().navigationBarsPadding(),
+                    value = inputText,
+                    placeholder = uiText("Сообщение для ${contact.name}", "Message ${contact.name}"),
+                    maxBytes = MeshProtocol.maxDirectMessageBytes,
+                    compressionMode = compressionMode,
+                    onValueChange = { inputText = it },
+                    onSend = {
+                        val text = inputText.trim()
+                        if (text.isNotEmpty()) {
+                            onSendMessage(text)
+                            inputText = ""
+                        }
+                    },
+                )
             }
-            MessageComposer(
-                modifier = Modifier.imePadding().navigationBarsPadding(),
-                value = inputText,
-                placeholder = uiText("Сообщение для ${contact.name}", "Message ${contact.name}"),
-                maxBytes = MeshProtocol.maxDirectMessageBytes,
-                compressionMode = compressionMode,
-                onValueChange = { inputText = it },
-                onSend = {
-                    val text = inputText.trim()
-                    if (text.isNotEmpty()) {
-                        onSendMessage(text)
-                        inputText = ""
-                    }
-                },
-            )
         }
     }
 }
@@ -147,7 +153,7 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
     var expanded by remember(message.messageId) { mutableStateOf(false) }
     val outgoing = message.isOutgoing
     val stickerOnly = isStandaloneBuiltInSticker(message.text)
-    val background = if (outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val background = if (outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
     val foreground = if (outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start) {
@@ -216,6 +222,7 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MessageComposer(
     modifier: Modifier = Modifier,
@@ -236,9 +243,9 @@ internal fun MessageComposer(
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(32.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.Bottom) {
             FilledTonalIconButton(
@@ -250,23 +257,18 @@ internal fun MessageComposer(
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    if (availableBytes >= 0) {
-                        uiText(
-                            "$usedBytes / $maxBytes байт · доступно $availableBytes",
-                            "$usedBytes / $maxBytes bytes · $availableBytes available",
-                        )
-                    } else {
-                        uiText(
-                            "$usedBytes / $maxBytes байт · превышение ${-availableBytes}",
-                            "$usedBytes / $maxBytes bytes · ${-availableBytes} over limit",
-                        )
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = counterColor,
-                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, bottom = 3.dp),
-                    maxLines = 1,
-                )
+                if (availableBytes < 16) {
+                    Text(
+                        if (availableBytes < 0) {
+                            uiText("Лишних байт: ${-availableBytes}", "${-availableBytes} bytes over limit")
+                        } else {
+                            uiText("Осталось байт: $availableBytes", "$availableBytes bytes left")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = counterColor,
+                        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
+                    )
+                }
                 OutlinedTextField(
                     value = value,
                     onValueChange = onValueChange,
@@ -282,7 +284,10 @@ internal fun MessageComposer(
                 onClick = onSend,
                 enabled = value.isNotBlank() && availableBytes >= 0,
                 modifier = Modifier.size(56.dp),
-                shape = CircleShape,
+                shapes = IconButtonDefaults.shapes(
+                    shape = CircleShape,
+                    pressedShape = MaterialTheme.shapes.medium,
+                ),
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
