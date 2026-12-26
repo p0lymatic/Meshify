@@ -25,6 +25,21 @@ class NrfUf2FlasherTest {
         assertThrows(IllegalArgumentException::class.java) { NrfUf2Flasher.validate(duplicate) }
     }
 
+    @Test
+    fun checksNrf52833TargetAndOverlappingAddresses() {
+        val first = block(0x621E937A, 0)
+        val second = block(0x621E937A, 1)
+        val image = folder.newFile().apply { writeBytes(second + first) }
+        val chip = NrfUf2Flasher.validate(image)
+        NrfUf2Flasher.checkTarget(chip, "UF2 Bootloader\nModel: nRF52833")
+        assertThrows(IllegalArgumentException::class.java) {
+            NrfUf2Flasher.checkTarget(chip, "UF2 Bootloader\nBoard-ID: RAK-nRF52840")
+        }
+        ByteBuffer.wrap(second).order(ByteOrder.LITTLE_ENDIAN).putInt(12, 0x26080)
+        image.writeBytes(first + second)
+        assertThrows(IllegalArgumentException::class.java) { NrfUf2Flasher.validate(image) }
+    }
+
     private fun block(family: Int, number: Int): ByteArray = ByteBuffer.allocate(512).order(ByteOrder.LITTLE_ENDIAN).apply {
         putInt(0x0A324655)
         putInt(0x9E5D5157.toInt())

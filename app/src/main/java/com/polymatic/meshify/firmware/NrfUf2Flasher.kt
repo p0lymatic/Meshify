@@ -18,17 +18,30 @@ private val nrfFamilies = setOf(0xADA52840.toInt(), 0x621E937A)
 internal object NrfUf2Flasher {
     suspend fun flash(resolver: ContentResolver, tree: Uri, image: File, onBytes: (Long) -> Unit) =
         withContext(Dispatchers.IO) {
-            validate(image)
+            val chip = validate(image)
             val rootId = DocumentsContract.getTreeDocumentId(tree)
             val root = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId)
-            val isBootloader = resolver.query(
-                children, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null,
+            val infoId = resolver.query(
+                children, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null,
             )?.use { cursor ->
-                generateSequence { if (cursor.moveToNext()) cursor.getString(0) else null }
-                    .any { it.equals("INFO_UF2.TXT", ignoreCase = true) }
-            } ?: false
-            require(isBootloader) { "INFO_UF2.TXT отсутствует · INFO_UF2.TXT missing" }
+                while (cursor.moveToNext()) {
+                    if ("INFO_UF2.TXT".equals(cursor.getString(0), ignoreCase = true)) return@use cursor.getString(1)
+                }
+                null
+            } ?: error("INFO_UF2.TXT отсутствует · INFO_UF2.TXT missing")
+            val info = DocumentsContract.buildDocumentUriUsingTree(tree, infoId)
+            val metadata = checkNotNull(resolver.openInputStream(info)).use { input ->
+                val bytes = ByteArray(4096)
+                var length = 0
+                while (length < bytes.size) {
+                    val n = input.read(bytes, length, bytes.size - length)
+                    if (n <= 0) break
+                    length += n
+                }
+                String(bytes, 0, length, Charsets.UTF_8)
+            }
+            checkTarget(chip, metadata)
 
             val output = checkNotNull(DocumentsContract.createDocument(resolver, root, "application/octet-stream", "MESHCORE.UF2"))
             try {
@@ -51,10 +64,17 @@ internal object NrfUf2Flasher {
             }
         }
 
-    internal fun validate(image: File) {
+    internal fun checkTarget(chip: String, metadata: String) {
+        require("UF2" in metadata) { "Invalid INFO_UF2.TXT" }
+        val model = Regex("""(?i)(?:nrf[- ]?)?528(?:40|33)""").find(metadata)?.value?.takeLast(5)
+        require(model == null || chip.endsWith(model)) { "UF2: $chip ≠ nRF$model" }
+    }
+
+    internal fun validate(image: File): String {
         val size = image.length()
         require(size in BLOCK_SIZE.toLong()..MAX_UF2_BYTES.toLong() && size % BLOCK_SIZE == 0L) { "Invalid UF2 size" }
         val count = (size / BLOCK_SIZE).toInt()
+        val ranges = java.util.TreeMap<Long, Long>()
         val seen = BooleanArray(count)
         val block = ByteBuffer.allocate(BLOCK_SIZE).order(ByteOrder.LITTLE_ENDIAN)
         var familyId: Int? = null
@@ -76,8 +96,13 @@ internal object NrfUf2Flasher {
                 require(payload in 1..476 && block.getInt(24) == count && number in seen.indices && !seen[number]) {
                     "Invalid UF2 block sequence"
                 }
+                val end = address + payload
+                require((ranges.floorEntry(address)?.value ?: 0L) <= address &&
+                    (ranges.ceilingKey(address) ?: Long.MAX_VALUE) >= end) { "Overlapping UF2 blocks" }
+                ranges[address] = end
                 seen[number] = true
             }
         }
+        return if (familyId == 0xADA52840.toInt()) "nRF52840" else "nRF52833"
     }
 }
