@@ -139,6 +139,7 @@ fun FirmwareFlasherSheet(
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                 singleLine = true,
+                shape = MaterialTheme.shapes.medium,
                 label = { Text("Поиск платы, роли или версии") },
             )
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -154,44 +155,46 @@ fun FirmwareFlasherSheet(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 item {
-                    ListItem(
-                        headlineContent = { Text(if (mergedImage) "Merged-образ" else "Обновление приложения") },
-                        supportingContent = {
-                            Text(
-                                if (mergedImage) "Запишет полный образ с адреса 0x0"
-                                else "${currentNode.model ?: "MeshCore"} · ${currentNode.firmware ?: "версия не определена"}",
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Rounded.Memory, null) },
-                        trailingContent = {
-                            Switch(
-                                checked = mergedImage,
-                                onCheckedChange = {
-                                    mergedImage = it
-                                    if (!it) eraseBeforeFlash = false
-                                    selectedImage = null
-                                },
-                            )
-                        },
-                    )
-                    ListItem(
-                        headlineContent = { Text("Очистить перед прошивкой") },
-                        supportingContent = {
-                            Text(
-                                if (eraseBeforeFlash) "Полностью удалит загрузчик, разделы, настройки и ключи"
-                                else if (mergedImage) "Запишет поверх существующей flash-памяти"
-                                else "Доступно только для merged-образа",
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Rounded.DeleteSweep, null) },
-                        trailingContent = {
-                            Switch(
-                                checked = eraseBeforeFlash,
-                                enabled = mergedImage,
-                                onCheckedChange = { eraseBeforeFlash = it },
-                            )
-                        },
-                    )
+                    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)) {
+                        ListItem(
+                            headlineContent = { Text(if (mergedImage) "Merged-образ" else "Обновление приложения") },
+                            supportingContent = {
+                                Text(
+                                    if (mergedImage) "Запишет полный образ с адреса 0x0"
+                                    else "${currentNode.model ?: "MeshCore"} · ${currentNode.firmware ?: "версия не определена"}",
+                                )
+                            },
+                            leadingContent = { Icon(Icons.Rounded.Memory, null) },
+                            trailingContent = {
+                                Switch(
+                                    checked = mergedImage,
+                                    onCheckedChange = {
+                                        mergedImage = it
+                                        if (!it) eraseBeforeFlash = false
+                                        selectedImage = null
+                                    },
+                                )
+                            },
+                        )
+                        ListItem(
+                            headlineContent = { Text("Очистить перед прошивкой") },
+                            supportingContent = {
+                                Text(
+                                    if (eraseBeforeFlash) "Полностью удалит загрузчик, разделы, настройки и ключи"
+                                    else if (mergedImage) "Запишет поверх существующей flash-памяти"
+                                    else "Доступно только для merged-образа",
+                                )
+                            },
+                            leadingContent = { Icon(Icons.Rounded.DeleteSweep, null) },
+                            trailingContent = {
+                                Switch(
+                                    checked = eraseBeforeFlash,
+                                    enabled = mergedImage,
+                                    onCheckedChange = { eraseBeforeFlash = it },
+                                )
+                            },
+                        )
+                    }
                     if (!mergedImage && !currentNode.firmware.isNullOrBlank()) {
                         FilterChip(
                             selected = updatesOnly,
