@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="250" viewBox="0 0 1080 250" role="img" aria-labelledby="name">
+  <title id="name">Meshify</title>
+  <defs>
+    <clipPath id="frame"><rect width="1080" height="250" rx="46"/></clipPath>
+    <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="13" cy="13" r="1.25" fill="#adc8ff" opacity=".22"/>
+    </pattern>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1080" height="250" fill="#101d32"/>
+    <rect width="1080" height="250" fill="url(#grid)"/>
+    <g fill="none" stroke="#7793bd" stroke-width="2">
+      <path d="M-20 174 72 88 168 160 273 44 380 125M72 88 130 -26M168 160 203 280M273 44 253 -22M706 125 815 191 930 69 1029 140 1102 42M815 191 746 267M930 69 880 -23M1029 140 957 265"/>
+      <path d="M-10 33 72 88 203 280M168 160 270 215 380 125M706 125 817 43 930 69 957 265M815 191 1029 140" stroke-dasharray="4 9"/>
+    </g>
+    <g fill="#ffd595">
+      <circle cx="72" cy="88" r="12"/><circle cx="270" cy="215" r="7"/>
+      <circle cx="930" cy="69" r="15"/><circle cx="815" cy="191" r="8"/>
+    </g>
+    <g fill="#a2e3ca">
+      <rect x="149" y="141" width="38" height="38" rx="13" transform="rotate(-15 168 160)"/>
+      <circle cx="817" cy="43" r="8"/><circle cx="1029" cy="140" r="13"/>
+      <circle cx="273" cy="44" r="9"/>
+    </g>
+    <g fill="none" stroke="#ffd595" stroke-width="2" opacity=".45">
+      <circle cx="930" cy="69" r="32"/><circle cx="930" cy="69" r="52"/>
+      <circle cx="72" cy="88" r="27"/><circle cx="72" cy="88" r="46"/>
+    </g>
+    <rect x="314" y="51" width="452" height="148" rx="74" fill="#101d32"/>
+    <g transform="translate(266 6.2) scale(2.2)">
+      <path fill="#d4e3ff" d="M54 33C63 25 78 30 78 43Q78 49 74 54C82 63 77 78 65 78Q59 78 54 74C45 82 30 77 30 65Q30 59 34 54C26 45 31 30 43 30Q49 30 54 33Z"/>
+      <path d="M41 43 67 65M41 65 67 43" stroke="#101d32" stroke-width="3.5"/>
+      <g fill="#101d32">
+        <circle cx="41" cy="43" r="4.5"/><circle cx="67" cy="43" r="4.5"/>
+        <circle cx="41" cy="65" r="4.5"/><circle cx="67" cy="65" r="4.5"/>
+        <circle cx="54" cy="54" r="8"/>
+        <circle cx="54" cy="54" r="4" fill="#c5ebd7"/>
+      </g>
+    </g>
+    <text x="458" y="151" fill="#f3f6ff" font-family="DejaVu Sans, sans-serif" font-size="73" font-weight="700" letter-spacing="-4">Meshify</text>
+  </g>
+</svg>
