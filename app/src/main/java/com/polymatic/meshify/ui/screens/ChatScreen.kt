@@ -138,7 +138,6 @@ private fun EmptyMessageState(contact: Contact) {
         Icon(Icons.Rounded.ChatBubbleOutline, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = .6f))
         Spacer(Modifier.height(12.dp))
         Text(uiText("Сообщений пока нет", "No messages yet"), style = MaterialTheme.typography.titleMedium)
-        Text(uiText("Начните диалог с ${contact.name}", "Start a conversation with ${contact.name}"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(20.dp))
     }
 }

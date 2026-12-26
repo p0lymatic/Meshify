@@ -300,7 +300,7 @@ private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toStr
                     Text(uiText("Синхронизация контактов…", "Syncing contacts…"), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if (!state.isSyncingContacts && state.contacts.isEmpty()) item { EmptyMsg(Icons.Rounded.PeopleOutline, "Контактов пока нет", "Нода добавит контакты, когда услышит их.") }
+            if (!state.isSyncingContacts && state.contacts.isEmpty()) item { EmptyMsg(uiText("Контактов пока нет", "No contacts yet")) }
             items(state.contacts, key = { it.publicKey }) { ContactCard(it, onOpenChat) { selectedContact = it } }
         }
     }
@@ -413,7 +413,6 @@ private fun contactRouteLabel(hops: Int) = when {
             val mesh = state.devices.filter { it.isMeshCore }; val other = state.devices.filter { !it.isMeshCore }
             if (mesh.isNotEmpty()) { item { Text("Ноды MeshCore · ${mesh.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) }; items(mesh, key = { it.address }) { DeviceCard(it, onConnect) } }
             if (other.isNotEmpty()) { item { Text("Другие BLE-устройства · ${other.size}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; items(other, key = { it.address }) { DeviceCard(it, onConnect) } }
-            if (state.devices.isEmpty()) item { EmptyMsg(Icons.Rounded.Radar, if (isScanning) "Поиск устройств…" else "Нажмите «Сканировать», чтобы найти ноду", "Meshify определяет MeshCore по NUS и известным префиксам прошивки.") }
         }
     }
 }
@@ -428,10 +427,9 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
         BleState.Scanning -> uiText("Ищем устройства поблизости", "Looking for nearby devices")
         is BleState.Connecting -> uiText("Подключаемся к ${state.name}…", "Connecting to ${state.name}…")
         is BleState.Failed -> state.reason
-        else -> uiText("Включите Bluetooth на ноде и начните поиск", "Enable Bluetooth on your node and start scanning")
+        else -> null
     }
     Surface(
-        modifier = Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = 380f)),
         color = if (failed) colors.errorContainer else colors.primaryContainer,
         shape = RoundedCornerShape(32.dp),
     ) {
@@ -445,7 +443,7 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
                 modifier = Modifier.size(32.dp),
             )
             Text(uiText("Подключение к MeshCore", "Connect to MeshCore"), style = emphasizedHeadline)
-            Text(status, style = MaterialTheme.typography.bodyMedium)
+            status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             if (scanning || connecting) LinearProgressIndicator(Modifier.fillMaxWidth())
             Button(onClick = onScan, enabled = !connecting) {
                 Icon(if (scanning) Icons.Rounded.Stop else Icons.Rounded.BluetoothSearching, null)
@@ -461,9 +459,8 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
 
 @Composable private fun ManualConnectCard(recentMacs: List<RecentMac>, onConnect: (String) -> Unit, onRemove: (String) -> Unit) {
     var address by rememberSaveable { mutableStateOf("") }
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Прямое подключение", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = address, onValueChange = { address = it.uppercase().filter { c -> c in "0123456789ABCDEF:" } }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("AA:BB:CC:DD:EE:FF", fontFamily = FontFamily.Monospace) }, label = { Text(uiText("MAC-адрес", "MAC address")) }, textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace), singleLine = true)
                 FilledTonalButton(onClick = { onConnect(address) }, enabled = address.length >= 17, modifier = Modifier.align(Alignment.End)) { Icon(Icons.Rounded.Link, null); Spacer(Modifier.width(6.dp)); Text("Подключиться") }
@@ -481,24 +478,37 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
     }
 }
 
-@Composable private fun DeviceCard(d: BleDevice, connect: (BleDevice) -> Unit) {
-    Card(onClick = { connect(d) }) { Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        SignalIcon(d.rssi, d.isMeshCore); Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) { Text(d.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${d.address}  ·  ${d.rssi} dBm", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(when { d.hasNordicUart && d.hasKnownName -> "MeshCore · NUS"; d.hasNordicUart -> "NUS advertised"; d.hasKnownName -> "Known MeshCore firmware"; else -> "BLE device · tap to try" }, style = MaterialTheme.typography.labelSmall, color = if (d.isMeshCore) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
-        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    } }
+@Composable
+private fun DeviceCard(device: BleDevice, connect: (BleDevice) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    ListItem(
+        modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { connect(device) },
+        colors = ListItemDefaults.colors(containerColor = colors.surfaceContainerLow),
+        headlineContent = {
+            Text(device.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        supportingContent = { Text(device.address, fontFamily = FontFamily.Monospace) },
+        leadingContent = {
+            Icon(
+                if (device.isMeshCore) Icons.Rounded.Router else Icons.Rounded.Bluetooth,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+            )
+        },
+        trailingContent = {
+            Text("${device.rssi} dBm", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+        },
+    )
 }
 
-@Composable private fun SignalIcon(rssi: Int, mesh: Boolean) {
-    val c = when { rssi >= -60 -> MaterialTheme.colorScheme.primary; rssi >= -75 -> MaterialTheme.colorScheme.secondary; else -> MaterialTheme.colorScheme.error }
-    Box(Modifier.size(44.dp).clip(CircleShape).background(c.copy(alpha = .16f)), contentAlignment = Alignment.Center) { Icon(if (mesh) Icons.Rounded.Router else Icons.Rounded.NetworkCell, null, tint = c) }
-}
-
-// ── Shared ──────────────────────────────────────────────────────────────────
-
-@Composable private fun EmptyMsg(icon: ImageVector, title: String, sub: String) {
-    Column(Modifier.fillMaxWidth().padding(top = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(icon, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(16.dp)); Text(title, style = MaterialTheme.typography.titleLarge); Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+@Composable
+private fun EmptyMsg(title: String) {
+    Text(
+        title,
+        modifier = Modifier.padding(vertical = 24.dp),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 private fun relativeTime(epoch: Long): String { if (epoch <= 0) return "Unknown"; val s = (System.currentTimeMillis() / 1000 - epoch).coerceAtLeast(0); return when { s < 60 -> "Now"; s < 3600 -> "${s / 60} min"; s < 86400 -> "${s / 3600} h"; else -> "${s / 86400} d" } }

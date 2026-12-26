@@ -115,7 +115,6 @@ private fun EmptyChannelState(channel: Channel) {
         Icon(Icons.Rounded.Tag, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = .7f))
         Spacer(Modifier.height(12.dp))
         Text("В #${channel.name} пока нет сообщений", style = MaterialTheme.typography.titleMedium)
-        Text("Новые сообщения появятся здесь", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(20.dp))
     }
 }

@@ -8,7 +8,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -112,27 +113,7 @@ fun ChannelsTab(
                     }
                 }
                 if (activeChannels.isEmpty()) {
-                    item {
-                        Column(
-                            Modifier.fillMaxWidth().padding(top = 64.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Tag,
-                                null,
-                                Modifier.size(72.dp),
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Text("Каналов пока нет", style = MaterialTheme.typography.titleLarge)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "Нажмите +, чтобы добавить канал или считать QR-код",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    item { EmptyListLabel(uiText("Каналов пока нет", "No channels yet")) }
                 }
                 items(activeChannels, key = { it.index }) { channel ->
                     ChannelCard(
@@ -220,7 +201,7 @@ private fun ChannelCard(
                 translationY = dragOffsetPx
                 scaleX = if (dragging) 1.015f else 1f
                 scaleY = if (dragging) 1.015f else 1f
-                shadowElevation = if (dragging) 18.dp.toPx() else 0f
+                shadowElevation = if (dragging) 16.dp.toPx() else 0f
             }
             .clickable { onOpenChannel(channel) }
             .pointerInput(channel.index) {
@@ -254,7 +235,7 @@ private fun ChannelCard(
             ) {
                 Icon(Icons.Rounded.Tag, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(channel.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -357,27 +338,7 @@ fun MessagesTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetChatSort
                 }
             } }
             if (chatContacts.isEmpty()) {
-                item {
-                    Column(
-                        Modifier.fillMaxWidth().padding(top = 64.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            Icons.Rounded.ChatBubbleOutline,
-                            null,
-                            Modifier.size(72.dp),
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Text("Чатов пока нет", style = MaterialTheme.typography.titleLarge)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Контакты появятся здесь после обнаружения",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                item { EmptyListLabel(uiText("Чатов пока нет", "No chats yet")) }
             }
             items(chatContacts, key = { it.publicKey }) { contact ->
                 val messageList = state.messages[contact.publicKey] ?: emptyList()
@@ -386,6 +347,16 @@ fun MessagesTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetChatSort
             }
         }
     }
+}
+
+@Composable
+private fun EmptyListLabel(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(vertical = 24.dp),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -409,7 +380,7 @@ private fun DirectMessageCard(contact: Contact, lastMessage: com.polymatic.meshi
             ) {
                 Icon(Icons.Rounded.Person, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     contact.name,
@@ -480,7 +451,7 @@ fun SettingsTab(
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Text(uiText("Настройки", "Settings"), style = emphasizedHeadline) }
         item { SectionHeader(uiText("Нода", "Node")) }
@@ -497,12 +468,12 @@ fun SettingsTab(
                 onClick = { showFirmwareFlasher = true },
                 shape = MaterialTheme.shapes.medium,
             ) {
-                Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) { Icon(Icons.Rounded.Memory, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(uiText("Прошивка ESP", "ESP firmware"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(uiText("USB-OTG, официальный каталог MeshCore", "USB-OTG, official MeshCore catalogue"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -521,8 +492,14 @@ fun SettingsTab(
 }
 
 @Composable
+private fun ThemeCard(
+    useMonet: Boolean,
+    languageTag: String,
+    onMonetChanged: (Boolean) -> Unit,
+    onLanguageChanged: (String) -> Unit,
+) {
     Card(shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(8.dp)) {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                 ThemeSwitchRow(
                     Icons.Rounded.Palette,
@@ -584,11 +561,10 @@ private fun ClientSpecificCard(mode: TextCompressionMode, onModeChanged: (TextCo
 private fun LanguageRow(languageTag: String, onLanguageChanged: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(onClick = {}, modifier = Modifier.size(42.dp)) { Icon(Icons.Rounded.Language, null, Modifier.size(20.dp)) }
+            Icon(Icons.Rounded.Language, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(uiText("Язык", "Language"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(uiText("Язык интерфейса приложения", "Application interface language"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -601,18 +577,16 @@ private fun LanguageRow(languageTag: String, onLanguageChanged: (String) -> Unit
 @Composable
 private fun ThemeSwitchRow(icon: ImageVector, title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { onCheckedChange(!checked) }
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilledTonalIconButton(onClick = { onCheckedChange(!checked) }, modifier = Modifier.size(42.dp)) {
-            Icon(icon, null, Modifier.size(20.dp))
-        }
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -638,7 +612,7 @@ private fun NodeInfoCard(
     var showRenameDialog by remember { mutableStateOf(false) }
     var showRadioDialog by remember { mutableStateOf(false) }
     Card(shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Имя", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -671,22 +645,22 @@ private fun NodeInfoCard(
                         )
                     }
                     IconButton(onClick = { clipboard.setText(AnnotatedString(key)) }) {
-                        Icon(Icons.Rounded.ContentCopy, "Скопировать ключ", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.ContentCopy, "Скопировать ключ", modifier = Modifier.size(16.dp))
                     }
                 }
             }
             HorizontalDivider(Modifier.padding(top = 2.dp), color = MaterialTheme.colorScheme.outlineVariant)
             OutlinedButton(onClick = { showRadioDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.SettingsInputAntenna, null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.SettingsInputAntenna, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Настройки радио")
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
                     onClick = { onSendSelfAdvert(false) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.Rounded.NearMe, null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.NearMe, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Рядом")
                 }
@@ -694,7 +668,7 @@ private fun NodeInfoCard(
                     onClick = { onSendSelfAdvert(true) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.Rounded.CellTower, null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.CellTower, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Flood")
                 }
@@ -833,7 +807,7 @@ private val loraBandwidthsHz = listOf(7_800, 10_400, 15_600, 20_800, 31_250, 41_
 @Composable
 private fun ConnectionCard(state: MeshUiState, onDisconnect: () -> Unit) {
     Card(shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val connName = (state.connection as? com.polymatic.meshify.mesh.BleState.Connected)?.name ?: "—"
             SettingsRow("Подключено к", connName)
             state.connectedAddress?.let { SettingsRow("MAC-адрес", it) }
@@ -855,16 +829,16 @@ private fun ConnectionCard(state: MeshUiState, onDisconnect: () -> Unit) {
 @Composable
 private fun DebugCard(logSize: Int, onShow: () -> Unit, onClear: () -> Unit) {
     Card(shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsRow("Записей журнала", "$logSize")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onShow, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.BugReport, null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.BugReport, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Открыть журнал")
                 }
                 OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.DeleteOutline, null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.DeleteOutline, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Очистить")
                 }
@@ -876,7 +850,7 @@ private fun DebugCard(logSize: Int, onShow: () -> Unit, onClear: () -> Unit) {
 @Composable
 private fun AboutCard() {
     Card(shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsRow("Приложение", "Meshify")
             SettingsRow("Версия", "1.0")
             SettingsRow("Протокол", "MeshCore BLE (NUS)")
