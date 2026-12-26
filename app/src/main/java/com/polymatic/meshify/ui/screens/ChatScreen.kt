@@ -2,7 +2,9 @@ package com.polymatic.meshify.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +26,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -37,6 +44,10 @@ import com.polymatic.meshify.mesh.OutgoingText
 import com.polymatic.meshify.media.BuiltInStickers
 import com.polymatic.meshify.ui.uiText
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Date
 import java.util.Locale
 
@@ -55,6 +66,8 @@ fun ChatScreen(
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val keyboardController = LocalSoftwareKeyboardController.current
+    val composerFocus = remember { FocusRequester() }
+    val motion = MaterialTheme.motionScheme
     BackHandler {
         if (imeVisible) keyboardController?.hide() else onBack()
     }
@@ -91,9 +104,21 @@ fun ChatScreen(
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
-                    if (messages.isEmpty()) {
-                        EmptyMessageState(contact)
+                AnimatedContent(
+                    targetState = messages.isEmpty(),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec = {
+                        (scaleIn(motion.defaultSpatialSpec(), initialScale = 0.96f) +
+                            fadeIn(motion.defaultEffectsSpec())) togetherWith fadeOut(motion.fastEffectsSpec())
+                    },
+                    label = "conversation content",
+                ) { empty ->
+                    if (empty) {
+                        ConversationStart(
+                            icon = Icons.Rounded.ChatBubbleOutline,
+                            title = uiText("Написать: ${contact.name}", "Message ${contact.name}"),
+                            onCompose = { composerFocus.requestFocus(); keyboardController?.show() },
+                        )
                     } else {
                         LazyColumn(
                             state = listState,
@@ -102,14 +127,20 @@ fun ChatScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(messages.asReversed(), key = { it.messageId }) { message ->
-                                MessageBubble(message, onRetry = { onRetryMessage(message.messageId) })
+                            val newestFirst = messages.asReversed()
+                            itemsIndexed(newestFirst, key = { _, message -> message.messageId }) { index, message ->
+                                Column(Modifier.animateItem()) {
+                                    val older = newestFirst.getOrNull(index + 1)
+                                    ConversationDayDivider(message.timestamp, older?.timestamp)
+                                    MessageBubble(message, onRetry = { onRetryMessage(message.messageId) })
+                                }
                             }
                         }
                     }
                 }
                 MessageComposer(
                     modifier = Modifier.imePadding().navigationBarsPadding(),
+                    focusRequester = composerFocus,
                     value = inputText,
                     placeholder = uiText("Сообщение для ${contact.name}", "Message ${contact.name}"),
                     maxBytes = MeshProtocol.maxDirectMessageBytes,
@@ -134,23 +165,58 @@ private fun contactRouteLabel(hops: Int) = when {
     else -> "Реле: $hops"
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun EmptyMessageState(contact: Contact) {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Bottom,
-    ) {
-        Icon(Icons.Rounded.ChatBubbleOutline, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = .6f))
-        Spacer(Modifier.height(12.dp))
-        Text(uiText("Сообщений пока нет", "No messages yet"), style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(20.dp))
+internal fun ConversationStart(icon: ImageVector, title: String, onCompose: () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                ) {
+                    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                        Icon(icon, null)
+                    }
+                }
+                Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                Button(onClick = onCompose, shapes = ButtonDefaults.shapes()) {
+                    Icon(Icons.Rounded.Edit, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(uiText("Первое сообщение", "Write a message"))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ConversationDayDivider(timestamp: Long, olderTimestamp: Long?) {
+    val zone = ZoneId.systemDefault()
+    val day = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+    if (olderTimestamp != null && day == Instant.ofEpochMilli(olderTimestamp).atZone(zone).toLocalDate()) return
+
+    val locale = Locale.forLanguageTag(uiText("ru", "en"))
+    val label = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Text(label, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 
 @Composable
 private fun MessageBubble(message: Message, onRetry: () -> Unit) {
     var expanded by remember(message.messageId) { mutableStateOf(false) }
+    val motion = MaterialTheme.motionScheme
     val outgoing = message.isOutgoing
     val stickerOnly = isStandaloneBuiltInSticker(message.text)
     val background = if (outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
@@ -187,8 +253,8 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
                 }
                 AnimatedVisibility(
                     visible = expanded,
-                    enter = expandVertically(animationSpec = tween(190), expandFrom = Alignment.Top) + fadeIn(tween(140)),
-                    exit = shrinkVertically(animationSpec = tween(150), shrinkTowards = Alignment.Top) + fadeOut(tween(100)),
+                    enter = expandVertically(animationSpec = motion.defaultSpatialSpec(), expandFrom = Alignment.Top) + fadeIn(motion.defaultEffectsSpec()),
+                    exit = shrinkVertically(animationSpec = motion.defaultSpatialSpec(), shrinkTowards = Alignment.Top) + fadeOut(motion.fastEffectsSpec()),
                 ) {
                     RouteDetails(
                         pathLength = message.pathLength,
@@ -226,6 +292,7 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
 @Composable
 internal fun MessageComposer(
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester,
     value: String,
     placeholder: String,
     maxBytes: Int = MeshProtocol.maxChannelMessageBytes,
@@ -257,22 +324,16 @@ internal fun MessageComposer(
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                if (availableBytes < 16) {
-                    Text(
-                        if (availableBytes < 0) {
-                            uiText("Лишних байт: ${-availableBytes}", "${-availableBytes} bytes over limit")
-                        } else {
-                            uiText("Осталось байт: $availableBytes", "$availableBytes bytes left")
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = counterColor,
-                        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
-                    )
-                }
+                Text(
+                    uiText("$usedBytes / $maxBytes байт", "$usedBytes / $maxBytes bytes"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = counterColor,
+                    modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 4.dp),
+                )
                 OutlinedTextField(
                     value = value,
                     onValueChange = onValueChange,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     placeholder = { Text(placeholder) },
                     shape = RoundedCornerShape(20.dp),
                     isError = availableBytes < 0,

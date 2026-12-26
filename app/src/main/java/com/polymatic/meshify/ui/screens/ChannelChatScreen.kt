@@ -2,7 +2,9 @@ package com.polymatic.meshify.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,7 +12,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -20,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -46,6 +49,8 @@ fun ChannelChatScreen(
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val keyboardController = LocalSoftwareKeyboardController.current
+    val composerFocus = remember { FocusRequester() }
+    val motion = MaterialTheme.motionScheme
     BackHandler {
         if (imeVisible) keyboardController?.hide() else onBack()
     }
@@ -76,9 +81,21 @@ fun ChannelChatScreen(
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
-                    if (messages.isEmpty()) {
-                        EmptyChannelState(channel)
+                AnimatedContent(
+                    targetState = messages.isEmpty(),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec = {
+                        (scaleIn(motion.defaultSpatialSpec(), initialScale = 0.96f) +
+                            fadeIn(motion.defaultEffectsSpec())) togetherWith fadeOut(motion.fastEffectsSpec())
+                    },
+                    label = "conversation content",
+                ) { empty ->
+                    if (empty) {
+                        ConversationStart(
+                            icon = Icons.Rounded.Tag,
+                            title = uiText("Начать обсуждение в #${channel.name}", "Start the discussion in #${channel.name}"),
+                            onCompose = { composerFocus.requestFocus(); keyboardController?.show() },
+                        )
                     } else {
                         LazyColumn(
                             state = listState,
@@ -87,12 +104,20 @@ fun ChannelChatScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(messages.asReversed(), key = { it.messageId }) { message -> ChannelMessageBubble(message) }
+                            val newestFirst = messages.asReversed()
+                            itemsIndexed(newestFirst, key = { _, message -> message.messageId }) { index, message ->
+                                Column(Modifier.animateItem()) {
+                                    val older = newestFirst.getOrNull(index + 1)
+                                    ConversationDayDivider(message.timestamp, older?.timestamp)
+                                    ChannelMessageBubble(message)
+                                }
+                            }
                         }
                     }
                 }
                 MessageComposer(
                     modifier = Modifier.imePadding().navigationBarsPadding(),
+                    focusRequester = composerFocus,
                     value = inputText,
                     placeholder = "Сообщение в #${channel.name}",
                     maxBytes = MeshProtocol.maxChannelMessageBytes,
@@ -112,22 +137,9 @@ fun ChannelChatScreen(
 }
 
 @Composable
-private fun EmptyChannelState(channel: Channel) {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Bottom,
-    ) {
-        Icon(Icons.Rounded.Tag, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = .7f))
-        Spacer(Modifier.height(12.dp))
-        Text("В #${channel.name} пока нет сообщений", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(20.dp))
-    }
-}
-
-@Composable
 private fun ChannelMessageBubble(message: ChannelMessage) {
     var expanded by remember(message.messageId) { mutableStateOf(false) }
+    val motion = MaterialTheme.motionScheme
     val outgoing = message.isOutgoing
     val stickerOnly = isStandaloneBuiltInSticker(message.text)
     val background = if (outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
@@ -169,8 +181,8 @@ private fun ChannelMessageBubble(message: ChannelMessage) {
                 }
                 AnimatedVisibility(
                     visible = expanded,
-                    enter = expandVertically(animationSpec = tween(190), expandFrom = Alignment.Top) + fadeIn(tween(140)),
-                    exit = shrinkVertically(animationSpec = tween(150), shrinkTowards = Alignment.Top) + fadeOut(tween(100)),
+                    enter = expandVertically(animationSpec = motion.defaultSpatialSpec(), expandFrom = Alignment.Top) + fadeIn(motion.defaultEffectsSpec()),
+                    exit = shrinkVertically(animationSpec = motion.defaultSpatialSpec(), shrinkTowards = Alignment.Top) + fadeOut(motion.fastEffectsSpec()),
                 ) {
                     RouteDetails(
                         pathLength = message.pathLength,
