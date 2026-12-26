@@ -24,10 +24,14 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.polymatic.meshify.mesh.*
 import com.polymatic.meshify.ui.screens.*
@@ -175,6 +179,9 @@ private fun ConnectedShell(
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabState = rememberSaveableStateHolder()
+    val motion = MaterialTheme.motionScheme
+    val tabOffset = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val startToEnd = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
     BackHandler(enabled = tab != 0) { tab = 0 }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 840.dp
@@ -233,10 +240,15 @@ private fun ConnectedShell(
                 }
                 AnimatedContent(
                     targetState = tab,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds(),
                     transitionSpec = {
-                        fadeIn(spring(dampingRatio = 1f, stiffness = 1600f)) togetherWith
-                            fadeOut(spring(dampingRatio = 1f, stiffness = 1600f))
+                        val direction = if (targetState > initialState) startToEnd else -startToEnd
+                        val offset = tabOffset * direction
+                        val enter = fadeIn(motion.defaultEffectsSpec()) +
+                            slideInHorizontally(motion.defaultSpatialSpec()) { offset }
+                        val exit = fadeOut(motion.fastEffectsSpec()) +
+                            slideOutHorizontally(motion.defaultSpatialSpec()) { -offset / 2 }
+                        enter togetherWith exit
                     },
                     label = "tab content",
                 ) { selectedTab ->
