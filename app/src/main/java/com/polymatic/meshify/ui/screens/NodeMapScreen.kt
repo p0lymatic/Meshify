@@ -85,21 +85,15 @@ fun NodeMapScreen(
 
     Scaffold(
         floatingActionButton = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        onRequestLocation {
-                            phonePoint = context.lastKnownLocation()?.toGeoPoint()
-                            context.requestCurrentLocation { point -> phonePoint = point }
-                        }
-                    },
-                    icon = { Icon(Icons.Rounded.MyLocation, null) },
-                    text = { Text("GPS") },
-                )
+            HorizontalFloatingToolbar(expanded = true) {
+                IconButton(onClick = { showDisplayOptions = true }) {
+                    Icon(Icons.Rounded.Tune, uiText("Отображение карты", "Map display"))
+                }
                 if (selected != null && ownPoint != null) {
-                    ExtendedFloatingActionButton(
+                    IconButton(
+                        enabled = !checking,
                         onClick = {
-                            val target = selected?.toGeoPoint() ?: return@ExtendedFloatingActionButton
+                            val target = selected?.toGeoPoint() ?: return@IconButton
                             checking = true
                             result = null
                             scope.launch {
@@ -107,17 +101,20 @@ fun NodeMapScreen(
                                 checking = false
                             }
                         },
-                        icon = { if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Terrain, null) },
-                        text = { Text("LOS") },
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
+                    ) {
+                        if (checking) CircularWavyProgressIndicator(Modifier.size(24.dp))
+                        else Icon(Icons.Rounded.Terrain, uiText("Проверить прямую видимость", "Check line of sight"))
+                    }
                 }
-                FilledTonalIconButton(
-                    onClick = { showDisplayOptions = true },
-                    modifier = Modifier.size(48.dp),
+                FilledIconButton(
+                    onClick = {
+                        onRequestLocation {
+                            phonePoint = context.lastKnownLocation()?.toGeoPoint()
+                            context.requestCurrentLocation { point -> phonePoint = point }
+                        }
+                    },
                 ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = uiText("Отображение карты", "Map display"))
+                    Icon(Icons.Rounded.MyLocation, uiText("Моё местоположение", "My location"))
                 }
             }
         },
