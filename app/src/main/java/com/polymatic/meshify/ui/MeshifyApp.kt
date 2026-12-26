@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
@@ -298,8 +299,10 @@ private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toStr
 @Composable private fun ContactsTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetContactSort: (ContactSort) -> Unit) {
     var selectedContact by remember { mutableStateOf<Contact?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        TopAppBar(
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Column(Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
+        MediumFlexibleTopAppBar(
+            scrollBehavior = scrollBehavior,
             title = { Text(uiText("Контакты", "Contacts")) },
             actions = {
                 Box {
@@ -341,7 +344,7 @@ private fun unreadBadgeText(count: Int) = if (count > 99) "99+" else count.toStr
 @Composable
 private fun NodeSummary(node: NodeInfo, count: Int, syncing: Boolean) {
     val colors = MaterialTheme.colorScheme
-    Surface(color = colors.primaryContainer, shape = RoundedCornerShape(32.dp)) {
+    Surface(color = colors.surfaceContainer, shape = RoundedCornerShape(28.dp)) {
         Column(
             Modifier.fillMaxWidth().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -351,7 +354,11 @@ private fun NodeSummary(node: NodeInfo, count: Int, syncing: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Hub, null, Modifier.size(32.dp))
+                Surface(shape = CircleShape, color = colors.tertiaryContainer) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Hub, null)
+                    }
+                }
                 Text(
                     node.name ?: "MeshCore",
                     style = emphasizedHeadline,
@@ -386,8 +393,8 @@ private fun NodeSummary(node: NodeInfo, count: Int, syncing: Boolean) {
                     )
                     LinearWavyProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
-                        color = colors.onPrimaryContainer,
-                        trackColor = colors.onPrimaryContainer.copy(alpha = 0.18f),
+                        color = colors.primary,
+                        trackColor = colors.surfaceContainerHighest,
                     )
                 }
             }
@@ -430,6 +437,8 @@ private fun contactRouteLabel(hops: Int) = when {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun ScannerScreen(state: MeshUiState, onPerms: () -> Unit, onToggle: () -> Unit, onConnect: (BleDevice) -> Unit, onConnectAddr: (String) -> Unit, onRemoveRecent: (String) -> Unit, showDebug: () -> Unit) {
     val isScanning = state.connection is BleState.Scanning
+    val meshDevices = state.devices.filter { it.isMeshCore }
+    val otherDevices = state.devices.filterNot { it.isMeshCore }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -442,14 +451,35 @@ private fun contactRouteLabel(hops: Int) = when {
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { StatusCard(state.connection, if (isScanning) onToggle else onPerms) }
-            item { ManualConnectCard(state.recentMacs, onConnectAddr, onRemoveRecent) }
-            val mesh = state.devices.filter { it.isMeshCore }; val other = state.devices.filter { !it.isMeshCore }
-            if (mesh.isNotEmpty()) { item { Text("Ноды MeshCore · ${mesh.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) }; items(mesh, key = { it.address }) { DeviceCard(it, onConnect) } }
-            if (other.isNotEmpty()) { item { Text("Другие BLE-устройства · ${other.size}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }; items(other, key = { it.address }) { DeviceCard(it, onConnect) } }
+        Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                Modifier.widthIn(max = 720.dp).fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "status") { StatusCard(state.connection, if (isScanning) onToggle else onPerms) }
+                item(key = "manual") { ManualConnectCard(state.recentMacs, onConnectAddr, onRemoveRecent) }
+                if (meshDevices.isNotEmpty()) {
+                    item(key = "mesh") { ScanSectionTitle(uiText("Ноды MeshCore", "MeshCore nodes")) }
+                    items(meshDevices, key = { it.address }) { DeviceCard(it, onConnect) }
+                }
+                if (otherDevices.isNotEmpty()) {
+                    item(key = "other") { ScanSectionTitle(uiText("Другие Bluetooth-устройства", "Other Bluetooth devices")) }
+                    items(otherDevices, key = { it.address }) { DeviceCard(it, onConnect) }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun ScanSectionTitle(title: String) {
+    Text(
+        title,
+        modifier = Modifier.padding(start = 4.dp, top = 12.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -466,27 +496,42 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
     }
     Surface(
         color = if (failed) colors.errorContainer else colors.primaryContainer,
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(48.dp),
     ) {
         Column(
             Modifier.fillMaxWidth().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                if (failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Bluetooth,
-                contentDescription = null,
-                modifier = Modifier.size(32.dp),
-            )
-            Text(uiText("Подключение к MeshCore", "Connect to MeshCore"), style = emphasizedHeadline)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (failed) colors.error else colors.primary,
+                ) {
+                    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                        Icon(if (failed) Icons.Rounded.ErrorOutline else Icons.Rounded.Bluetooth, null)
+                    }
+                }
+                Text(
+                    uiText("Подключить ноду", "Connect a node"),
+                    style = emphasizedHeadline,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            if (scanning || connecting) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Button(onClick = onScan, enabled = !connecting) {
+            if (scanning || connecting) {
+                LinearWavyProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.onPrimaryContainer,
+                    trackColor = colors.onPrimaryContainer.copy(alpha = 0.18f),
+                )
+            }
+            Button(onClick = onScan, enabled = !connecting, modifier = Modifier.fillMaxWidth()) {
                 Icon(if (scanning) Icons.Rounded.Stop else Icons.Rounded.BluetoothSearching, null)
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    if (scanning) uiText("Остановить поиск", "Stop scan") else uiText("Найти устройства", "Scan for devices"),
-                    fontWeight = FontWeight.Bold,
-                )
+                Text(if (scanning) uiText("Остановить поиск", "Stop scan") else uiText("Найти устройства", "Scan for devices"))
             }
         }
     }
@@ -494,8 +539,22 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
 
 @Composable private fun ManualConnectCard(recentMacs: List<RecentMac>, onConnect: (String) -> Unit, onRemove: (String) -> Unit) {
     var address by rememberSaveable { mutableStateOf("") }
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val motion = MaterialTheme.motionScheme
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            modifier = Modifier.clickable { expanded = !expanded },
+            headlineContent = { Text(uiText("Подключение по адресу", "Connect by address")) },
+            leadingContent = { Icon(Icons.Rounded.Link, null) },
+            trailingContent = { Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null) },
+        )
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
+            exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+        ) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = address, onValueChange = { address = it.uppercase().filter { c -> c in "0123456789ABCDEF:" } }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("AA:BB:CC:DD:EE:FF", fontFamily = FontFamily.Monospace) }, label = { Text(uiText("MAC-адрес", "MAC address")) }, textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace), singleLine = true)
                 FilledTonalButton(onClick = { onConnect(address) }, enabled = address.length >= 17, modifier = Modifier.align(Alignment.End)) { Icon(Icons.Rounded.Link, null); Spacer(Modifier.width(6.dp)); Text("Подключиться") }
@@ -510,6 +569,7 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 
