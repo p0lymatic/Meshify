@@ -7,7 +7,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.io.File
 
-private const val CATALOG_URL = "https://flasher.meshcore.io/releases/"
+private const val CATALOG_URL = "https://flasher.meshcore.io/releases?repo=github"
+internal const val MAX_UF2_BYTES = 4 * 1024 * 1024
 private const val CATALOG_ORIGIN = "https://flasher.meshcore.io"
 
 enum class FirmwareRole(val wireValue: String, val russianLabel: String, val englishLabel: String) {
@@ -37,13 +38,15 @@ data class FirmwareRelease(
 )
 
 data class FirmwareFile(val name: String, val url: String) {
+    val isUf2Image: Boolean get() = name.endsWith(".uf2", ignoreCase = true)
     val isMergedEspImage: Boolean get() = name.endsWith("-merged.bin", ignoreCase = true)
     val isApplicationImage: Boolean get() = name.endsWith(".bin", ignoreCase = true) && !isMergedEspImage
     val absoluteUrl: String
-        get() = if (url.startsWith("http://") || url.startsWith("https://")) {
-            url
-        } else {
-            "$CATALOG_ORIGIN/${url.trimStart('/')}"
+        get() {
+            if (url.startsWith("https://") || url.startsWith("http://")) return url
+            val path = url.trimStart('/')
+            val source = if (path.startsWith("releases/download/") && '?' !in path) "?repo=github" else ""
+            return "$CATALOG_ORIGIN/$path$source"
         }
 }
 
@@ -51,7 +54,7 @@ data class FirmwareImage(val release: FirmwareRelease, val file: FirmwareFile, v
     val searchText: String get() = "$board ${release.role.wireValue} ${release.version} ${release.name}".lowercase()
 }
 
-/** Parses the public MeshCore flasher catalogue and exposes only flashable ESP binary variants. */
+/** Parses the public MeshCore flasher catalogue and exposes flashable ESP binaries and nRF52 UF2 images. */
 object FirmwareCatalog {
     fun parse(json: String): List<FirmwareRelease> = runCatching {
         val root = JsonParser.parseString(json)
@@ -125,8 +128,30 @@ object FirmwareCatalog {
             .toList()
     }
 
+    fun uf2Images(releases: List<FirmwareRelease>, role: FirmwareRole?, query: String): List<FirmwareImage> {
+        val search = query.trim().lowercase()
+        return releases.asSequence()
+            .filter { role == null || it.role == role }
+            .flatMap { release ->
+                release.files.asSequence()
+                    .filter { it.isUf2Image }
+                    .filterNot {
+                        val name = it.name.lowercase()
+                        name.startsWith("picow_") || name.startsWith("pico2w_") ||
+                            "rp2040" in name || "rp2350" in name || "erase" in name || "bootloader" in name
+                    }
+                    .map { FirmwareImage(release, it, boardName(it.name, release)) }
+            }
+            .filter { search in "${it.searchText} ${it.file.name.lowercase()}" }
+            .distinctBy { it.file.absoluteUrl }
+            .sortedWith(compareByDescending<FirmwareImage> { semanticVersion(it.release.version) }.thenBy { it.board.lowercase() })
+            .toList()
+    }
+
     fun boardName(fileName: String, release: FirmwareRelease): String {
-        val withoutExtension = fileName.removeSuffix("-merged.bin")
+        val withoutExtension = if (fileName.endsWith(".uf2", ignoreCase = true)) {
+            fileName.dropLast(4)
+        } else fileName.removeSuffix("-merged.bin").removeSuffix(".bin")
         val roleMarkers = when (release.role) {
             FirmwareRole.CompanionFirmware -> listOf("_companion")
             FirmwareRole.Repeater -> listOf("_repeater")
@@ -171,8 +196,9 @@ class FirmwareCatalogRepository {
 
     suspend fun download(file: FirmwareFile, destinationDirectory: File, onProgress: (Long, Long) -> Unit): File = withContext(Dispatchers.IO) {
         destinationDirectory.mkdirs()
+        require(file.name == File(file.name).name && file.name != "." && file.name != "..")
         val target = File(destinationDirectory, file.name)
-        val partial = File(destinationDirectory, "${file.name}.part")
+        val partial = File.createTempFile("firmware-", ".part", destinationDirectory)
         val connection = (URL(file.absoluteUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 45_000
@@ -188,8 +214,9 @@ class FirmwareCatalogRepository {
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
-                        output.write(buffer, 0, count)
                         read += count
+                        require(!file.isUf2Image || read <= MAX_UF2_BYTES) { "UF2 exceeds 4 MiB" }
+                        output.write(buffer, 0, count)
                         onProgress(read, total)
                     }
                 }
@@ -198,6 +225,7 @@ class FirmwareCatalogRepository {
             require(partial.renameTo(target)) { "Не удалось сохранить прошивку" }
             target
         } finally {
+            partial.delete()
             connection.disconnect()
         }
     }

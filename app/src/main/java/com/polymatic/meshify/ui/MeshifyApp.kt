@@ -164,8 +164,8 @@ private enum class Tab(
             }
             if (showDebugLog) DebugLogDialog(state.debugLog) { showDebugLog = false }
             if (showFirmwareFlasher) {
-                FirmwareFlasherSheet(
-                    currentNode = state.node,
+                FirmwareCenter(
+                    node = state.node,
                     onCompanionFlashed = {
                         showFirmwareFlasher = false
                         onSetupAfterCompanionFlash()
@@ -484,7 +484,7 @@ private fun contactRouteLabel(hops: Int) = when {
                 title = { Text(if (showSetup) uiText("Настройка ноды", "Node setup") else "Meshify") },
                 actions = {
                     IconButton(onClick = onOpenFirmwareFlasher) {
-                        Icon(Icons.Rounded.Memory, uiText("Прошивка ESP", "ESP firmware"))
+                        Icon(Icons.Rounded.Memory, uiText("Прошивка ноды", "Node firmware"))
                     }
                     IconButton(onClick = showDebug) {
                         Icon(Icons.Rounded.BugReport, uiText("Журнал BLE", "BLE log"))
