@@ -2,7 +2,6 @@ package com.polymatic.meshify.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -92,6 +91,8 @@ private enum class Tab(
                     state.connection is BleState.Connected -> AppDestination.Home
                     else -> AppDestination.Scanner
                 }
+                val motion = MaterialTheme.motionScheme
+                val detailOffset = with(LocalDensity.current) { 24.dp.roundToPx() }
                 AnimatedContent(
                     targetState = destination,
                     contentKey = {
@@ -102,8 +103,16 @@ private enum class Tab(
                         }
                     },
                     transitionSpec = {
-                        fadeIn(spring(dampingRatio = 1f, stiffness = 800f)) togetherWith
-                            fadeOut(spring(dampingRatio = 1f, stiffness = 800f))
+                        val enter = fadeIn(motion.slowEffectsSpec())
+                        val exit = fadeOut(motion.defaultEffectsSpec())
+                        when {
+                            targetState is AppDestination.Chat || targetState is AppDestination.Channel ->
+                                (enter + slideInVertically(motion.slowSpatialSpec()) { detailOffset })
+                                    .togetherWith(exit)
+                            initialState is AppDestination.Chat || initialState is AppDestination.Channel ->
+                                enter.togetherWith(exit + slideOutVertically(motion.slowSpatialSpec()) { detailOffset })
+                            else -> enter togetherWith exit
+                        }
                     },
                     label = "primary destination",
                 ) { current ->
