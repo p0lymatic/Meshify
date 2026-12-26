@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
@@ -532,9 +534,11 @@ private fun ThemeCard(
 
 @Composable
 private fun ClientSpecificCard(mode: TextCompressionMode, onModeChanged: (TextCompressionMode) -> Unit) {
+    val rowColors = ListItemDefaults.colors(containerColor = Color.Transparent)
     Card(shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).selectableGroup()) {
             ListItem(
+                colors = rowColors,
                 headlineContent = { Text(uiText("Сжатие исходящих сообщений", "Outgoing message compression"), fontWeight = FontWeight.SemiBold) },
                 supportingContent = {
                     Text(
@@ -548,7 +552,6 @@ private fun ClientSpecificCard(mode: TextCompressionMode, onModeChanged: (TextCo
                 leadingContent = { Icon(Icons.Rounded.DataObject, null) },
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            Text(uiText("Режим", "Mode"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             TextCompressionMode.entries.forEach { option ->
                 val title = when (option) {
                     TextCompressionMode.Off -> uiText("Выключено", "Off")
@@ -561,12 +564,17 @@ private fun ClientSpecificCard(mode: TextCompressionMode, onModeChanged: (TextCo
                     TextCompressionMode.MeshCoreOpen -> uiText("Использовать карту Cyr2Lat MCOA", "Use the MCOA Cyr2Lat map")
                 }
                 ListItem(
+                    colors = rowColors,
                     headlineContent = { Text(title) },
                     supportingContent = { Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingContent = {
-                        RadioButton(selected = mode == option, onClick = { onModeChanged(option) })
+                        RadioButton(selected = mode == option, onClick = null)
                     },
-                    modifier = Modifier.clickable { onModeChanged(option) },
+                    modifier = Modifier.selectable(
+                        selected = mode == option,
+                        role = Role.RadioButton,
+                        onClick = { onModeChanged(option) },
+                    ),
                 )
             }
         }
