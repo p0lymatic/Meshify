@@ -150,7 +150,11 @@ private fun ChannelMessageBubble(message: ChannelMessage, showSender: Boolean) {
         outgoing -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val foreground = if (outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val foreground = when {
+        stickerOnly -> MaterialTheme.colorScheme.onTertiaryContainer
+        outgoing -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start) {
         Surface(
@@ -166,19 +170,20 @@ private fun ChannelMessageBubble(message: ChannelMessage, showSender: Boolean) {
                 }
                 MediaMessageContent(message.text, foreground)
                 if (!stickerOnly) {
-                Spacer(Modifier.height(3.dp))
-                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (message.repeatCount > 0) {
-                        Icon(Icons.Rounded.CellTower, null, Modifier.size(13.dp), tint = foreground.copy(alpha = .62f))
-                        Text(
-                            heardRelaysLabel(message.repeatCount),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = foreground.copy(alpha = .68f),
-                        )
+                    Spacer(Modifier.height(3.dp))
+                    Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (message.repeatCount > 0) {
+                            Icon(Icons.Rounded.CellTower, null, Modifier.size(13.dp), tint = foreground.copy(alpha = .62f))
+                            Text(
+                                heardRelaysLabel(message.repeatCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = foreground.copy(alpha = .68f),
+                            )
+                        }
+                        CompactRoute(message.pathLength, foreground)
+                        Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = .68f))
+                        if (outgoing) ChannelStatusIcon(message.status, foreground)
                     }
-                    CompactRoute(message.pathLength, foreground)
-                    Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = .68f))
-                    if (outgoing) ChannelStatusIcon(message.status, foreground)
                 }
                 AnimatedVisibility(
                     visible = expanded,
@@ -200,7 +205,6 @@ private fun ChannelMessageBubble(message: ChannelMessage, showSender: Boolean) {
                         tint = foreground,
                     )
                 }
-                }
             }
         }
         if (stickerOnly) {
@@ -210,8 +214,8 @@ private fun ChannelMessageBubble(message: ChannelMessage, showSender: Boolean) {
                     Icon(Icons.Rounded.CellTower, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(heardRelaysLabel(message.repeatCount), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = if (outgoing) foreground else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (outgoing) ChannelStatusIcon(message.status, foreground)
+                Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (outgoing) ChannelStatusIcon(message.status, MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

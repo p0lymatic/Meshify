@@ -227,7 +227,11 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
         outgoing -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val foreground = if (outgoing) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val foreground = when {
+        stickerOnly -> MaterialTheme.colorScheme.onTertiaryContainer
+        outgoing -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (outgoing) Alignment.End else Alignment.Start) {
         Surface(
@@ -239,15 +243,16 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
             Column(Modifier.padding(if (stickerOnly) 4.dp else 0.dp).padding(start = if (stickerOnly) 0.dp else 13.dp, end = if (stickerOnly) 0.dp else 11.dp, top = if (stickerOnly) 0.dp else 9.dp, bottom = if (stickerOnly) 0.dp else 7.dp)) {
                 MediaMessageContent(message.text, foreground)
                 if (!stickerOnly) {
-                Spacer(Modifier.height(3.dp))
-                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CompactRoute(message.pathLength, foreground)
-                    Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = .68f))
-                    if (outgoing) {
-                        MessageStatusIcon(message.status, foreground.copy(alpha = .75f))
-                        if (message.status == MessageStatus.Failed) {
-                            IconButton(onClick = onRetry, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Rounded.Refresh, "Повторить", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(3.dp))
+                    Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CompactRoute(message.pathLength, foreground)
+                        Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = .68f))
+                        if (outgoing) {
+                            MessageStatusIcon(message.status, foreground.copy(alpha = .75f))
+                            if (message.status == MessageStatus.Failed) {
+                                IconButton(onClick = onRetry, modifier = Modifier.size(24.dp)) {
+                                    Icon(Icons.Rounded.Refresh, "Повторить", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                     }
@@ -274,13 +279,12 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
                         tint = foreground,
                     )
                 }
-                }
             }
         }
         if (stickerOnly) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = if (outgoing) foreground else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (outgoing) MessageStatusIcon(message.status, foreground)
+                Text(formatTimestamp(message.timestamp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (outgoing) MessageStatusIcon(message.status, MaterialTheme.colorScheme.onSurfaceVariant)
                 if (outgoing && message.status == MessageStatus.Failed) IconButton(onClick = onRetry, modifier = Modifier.size(24.dp)) {
                     Icon(Icons.Rounded.Refresh, "Повторить", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
                 }
