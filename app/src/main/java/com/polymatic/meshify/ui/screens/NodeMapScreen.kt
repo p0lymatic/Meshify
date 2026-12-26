@@ -112,11 +112,21 @@ fun NodeMapScreen(
                         else Icon(Icons.Rounded.Terrain, uiText("Проверить прямую видимость", "Check line of sight"))
                     }
                 }
+                IconButton(onClick = { mapView?.controller?.zoomOut() }, enabled = mapView != null) {
+                    Icon(Icons.Rounded.Remove, uiText("Уменьшить масштаб", "Zoom out"))
+                }
+                IconButton(onClick = { mapView?.controller?.zoomIn() }, enabled = mapView != null) {
+                    Icon(Icons.Rounded.Add, uiText("Увеличить масштаб", "Zoom in"))
+                }
                 FilledIconButton(
                     onClick = {
                         onRequestLocation {
                             phonePoint = context.lastKnownLocation()?.toGeoPoint()
-                            context.requestCurrentLocation { point -> phonePoint = point }
+                            phonePoint?.let { mapView?.controller?.animateTo(it.toOsm()) }
+                            context.requestCurrentLocation { point ->
+                                phonePoint = point
+                                mapView?.controller?.animateTo(point.toOsm())
+                            }
                         }
                     },
                 ) {
@@ -323,9 +333,11 @@ private fun OsmMap(
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                         setOnMarkerClickListener { _, _ ->
                             val maxZoom = floor(map.maxZoomLevel).toInt()
-                            val splitZoom = ((zoom + 1)..maxZoom).firstOrNull {
-                                clusterContacts(group, it, clusterRadius).size > 1
+                            val candidates = ((zoom + 1)..maxZoom).map { level ->
+                                level to clusterContacts(group, level, clusterRadius).size
                             }
+                            val splitZoom = candidates.firstOrNull { it.second == group.size }?.first
+                                ?: candidates.firstOrNull { it.second > 1 }?.first
                             if (splitZoom != null) map.controller.animateTo(point, splitZoom.toDouble(), null)
                             else if (zoom < maxZoom) map.controller.animateTo(point, maxZoom.toDouble(), null)
                             else onOverlappingContacts(group)
