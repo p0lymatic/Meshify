@@ -461,11 +461,11 @@ private fun contactRouteLabel(hops: Int) = when {
                 item(key = "manual") { ManualConnectCard(state.recentMacs, onConnectAddr, onRemoveRecent) }
                 if (meshDevices.isNotEmpty()) {
                     item(key = "mesh") { ScanSectionTitle(uiText("Ноды MeshCore", "MeshCore nodes")) }
-                    items(meshDevices, key = { it.address }) { DeviceCard(it, onConnect) }
+                    items(meshDevices, key = { it.address }) { DeviceCard(it, onConnect, Modifier.animateItem()) }
                 }
                 if (otherDevices.isNotEmpty()) {
                     item(key = "other") { ScanSectionTitle(uiText("Другие Bluetooth-устройства", "Other Bluetooth devices")) }
-                    items(otherDevices, key = { it.address }) { DeviceCard(it, onConnect) }
+                    items(otherDevices, key = { it.address }) { DeviceCard(it, onConnect, Modifier.animateItem()) }
                 }
             }
         }
@@ -482,9 +482,11 @@ private fun ScanSectionTitle(title: String) {
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StatusCard(state: BleState, onScan: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
     val scanning = state is BleState.Scanning
     val connecting = state is BleState.Connecting
     val failed = state is BleState.Failed
@@ -496,10 +498,10 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
     }
     Surface(
         color = if (failed) colors.errorContainer else colors.primaryContainer,
-        shape = RoundedCornerShape(48.dp),
+        shape = RoundedCornerShape(28.dp),
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(24.dp),
+            Modifier.fillMaxWidth().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -520,15 +522,28 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
             }
-            status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            if (scanning || connecting) {
-                LinearWavyProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = colors.onPrimaryContainer,
-                    trackColor = colors.onPrimaryContainer.copy(alpha = 0.18f),
-                )
+            AnimatedVisibility(
+                visible = status != null,
+                enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
+                exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    if (scanning || connecting) {
+                        LinearWavyProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = colors.onPrimaryContainer,
+                            trackColor = colors.onPrimaryContainer.copy(alpha = 0.18f),
+                        )
+                    }
+                }
             }
-            Button(onClick = onScan, enabled = !connecting, modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = onScan,
+                enabled = !connecting,
+                modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes(),
+            ) {
                 Icon(if (scanning) Icons.Rounded.Stop else Icons.Rounded.BluetoothSearching, null)
                 Spacer(Modifier.width(8.dp))
                 Text(if (scanning) uiText("Остановить поиск", "Stop scan") else uiText("Найти устройства", "Scan for devices"))
@@ -537,35 +552,51 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
     }
 }
 
-@Composable private fun ManualConnectCard(recentMacs: List<RecentMac>, onConnect: (String) -> Unit, onRemove: (String) -> Unit) {
+@Composable
+private fun ManualConnectCard(recentMacs: List<RecentMac>, onConnect: (String) -> Unit, onRemove: (String) -> Unit) {
     var address by rememberSaveable { mutableStateOf("") }
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val motion = MaterialTheme.motionScheme
+    val completeAddress = remember(address) {
+        address.length == 17 && address.split(':').let { parts ->
+            parts.size == 6 && parts.all { it.length == 2 }
+        }
+    }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-            modifier = Modifier.clickable { expanded = !expanded },
-            headlineContent = { Text(uiText("Подключение по адресу", "Connect by address")) },
-            leadingContent = { Icon(Icons.Rounded.Link, null) },
-            trailingContent = { Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null) },
-        )
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
-            exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = address, onValueChange = { address = it.uppercase().filter { c -> c in "0123456789ABCDEF:" } }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("AA:BB:CC:DD:EE:FF", fontFamily = FontFamily.Monospace) }, label = { Text(uiText("MAC-адрес", "MAC address")) }, textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace), singleLine = true)
-                    FilledTonalButton(onClick = { onConnect(address) }, enabled = address.length >= 17, modifier = Modifier.align(Alignment.End)) { Icon(Icons.Rounded.Link, null); Spacer(Modifier.width(6.dp)); Text("Подключиться") }
-                }
-                if (recentMacs.isNotEmpty()) {
-                    Text("Недавние", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(recentMacs, key = { it.address }) { mac ->
-                            InputChip(selected = false, onClick = { onConnect(mac.address) }, label = { Text(mac.name.ifBlank { mac.address }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                trailingIcon = { Icon(Icons.Rounded.Close, "Удалить", Modifier.size(16.dp).clickable { onRemove(mac.address) }) })
-                        }
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it.uppercase().filter { char -> char in "0123456789ABCDEF:" }.take(17) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("AA:BB:CC:DD:EE:FF", fontFamily = FontFamily.Monospace) },
+                label = { Text(uiText("MAC-адрес", "MAC address")) },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                singleLine = true,
+            )
+            FilledTonalButton(
+                onClick = { onConnect(address) },
+                enabled = completeAddress,
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(uiText("Подключиться по адресу", "Connect by address"))
+            }
+            if (recentMacs.isNotEmpty()) {
+                Text(uiText("Недавние", "Recent"), style = MaterialTheme.typography.labelMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(recentMacs, key = { it.address }) { mac ->
+                        InputChip(
+                            selected = false,
+                            onClick = { onConnect(mac.address) },
+                            label = { Text(mac.name.ifBlank { mac.address }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    uiText("Удалить", "Remove"),
+                                    Modifier.size(16.dp).clickable { onRemove(mac.address) },
+                                )
+                            },
+                        )
                     }
                 }
             }
@@ -574,10 +605,10 @@ private fun StatusCard(state: BleState, onScan: () -> Unit) {
 }
 
 @Composable
-private fun DeviceCard(device: BleDevice, connect: (BleDevice) -> Unit) {
+private fun DeviceCard(device: BleDevice, connect: (BleDevice) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     ListItem(
-        modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable { connect(device) },
+        modifier = modifier.clip(MaterialTheme.shapes.medium).clickable { connect(device) },
         colors = ListItemDefaults.colors(containerColor = colors.surfaceContainerLow),
         headlineContent = {
             Text(device.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
