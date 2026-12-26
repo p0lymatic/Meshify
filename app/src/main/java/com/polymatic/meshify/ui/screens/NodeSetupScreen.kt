@@ -47,7 +47,7 @@ private enum class RadioPreset(
 private fun frequencyText(hz: Int): String =
     String.format(Locale.ROOT, "%.3f", hz / 1_000_000.0)
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun NodeSetupScreen(
     node: NodeInfo,
@@ -154,7 +154,7 @@ internal fun NodeSetupScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                LinearProgressIndicator(progress = { step / 4f }, modifier = Modifier.fillMaxWidth())
+                LinearWavyProgressIndicator(progress = { step / 4f }, modifier = Modifier.fillMaxWidth())
                 AnimatedContent(
                     targetState = step,
                     modifier = Modifier.weight(1f, fill = false),
@@ -208,8 +208,13 @@ internal fun NodeSetupScreen(
                                 Text(uiText("Повторить чтение", "Retry reading"))
                             }
                         } else if (!ready) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                            Text(uiText("Читаем параметры ноды по Bluetooth…", "Reading node settings over Bluetooth…"))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LoadingIndicator()
+                                Text(
+                                    uiText("Читаем параметры ноды по Bluetooth…", "Reading node settings over Bluetooth…"),
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
                         } else when (currentStep) {
                             2 -> {
                                 Text(node.model?.let { "$it · $address" } ?: address, style = MaterialTheme.typography.bodyMedium)
@@ -288,7 +293,7 @@ internal fun NodeSetupScreen(
                                         SetupSummaryRow(uiText("Мощность TX", "TX power"), uiText("$power дБм", "$power dBm"))
                                     }
                                 }
-                                if (applying) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                if (applying) LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
                                 if (status == NodeSetupStatus.Unconfirmed) {
                                     Text(
                                         uiText("Нода не подтвердила все параметры. Проверьте значения и повторите запись.",

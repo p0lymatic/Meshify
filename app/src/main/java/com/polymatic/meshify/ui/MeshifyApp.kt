@@ -498,7 +498,7 @@ private fun contactRouteLabel(hops: Int) = when {
                 if (showSetup) item(key = "setup") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(uiText("Шаг 1 из 4", "Step 1 of 4"), style = MaterialTheme.typography.labelLarge)
-                        LinearProgressIndicator(progress = { 0.25f }, modifier = Modifier.fillMaxWidth())
+                        LinearWavyProgressIndicator(progress = { 0.25f }, modifier = Modifier.fillMaxWidth())
                         Text(uiText("Подключите ноду", "Connect your node"), style = MaterialTheme.typography.headlineSmall)
                         if (state.setupAfterFlash) {
                             Text(

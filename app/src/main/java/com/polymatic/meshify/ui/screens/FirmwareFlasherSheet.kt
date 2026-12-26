@@ -5,12 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbManager
 import android.os.Build
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -34,8 +28,10 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,13 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import com.polymatic.meshify.ui.emphasizedHeadline
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,10 +69,8 @@ import com.polymatic.meshify.mesh.NodeInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
-import kotlin.math.PI
-import kotlin.math.sin
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FirmwareFlasherSheet(
     currentNode: NodeInfo,
@@ -234,7 +221,7 @@ fun FirmwareFlasherSheet(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                     )
                 }
-                if (loadingCatalog) item { Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() } }
+                if (loadingCatalog) item { Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { LoadingIndicator() } }
                 catalogError?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp)) } }
                 if (!loadingCatalog && catalogError == null && images.isEmpty()) item {
                     Text(
@@ -249,7 +236,13 @@ fun FirmwareFlasherSheet(
             progress?.let {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp)) {
                     Text(it, color = MaterialTheme.colorScheme.primary)
-                    WavyProgressIndicator(progressFraction, Modifier.fillMaxWidth().padding(top = 8.dp))
+                    val fraction = progressFraction
+                    val indicatorModifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    if (fraction == null) {
+                        LinearWavyProgressIndicator(modifier = indicatorModifier)
+                    } else {
+                        LinearWavyProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = indicatorModifier)
+                    }
                 }
             }
             Button(
@@ -357,55 +350,4 @@ private fun requestUsbPermission(context: Context, device: EspUsbDevice) {
     val intent = Intent("com.polymatic.meshify.USB_PERMISSION").setPackage(context.packageName)
     val pendingIntent = PendingIntent.getBroadcast(context, device.device.deviceId, intent, flags)
     context.getSystemService(UsbManager::class.java).requestPermission(device.device, pendingIntent)
-}
-
-/** A compact M3 Expressive-inspired progress track with a gently animated wave. */
-@Composable
-private fun WavyProgressIndicator(
-    fraction: Float?,
-    modifier: Modifier = Modifier,
-) {
-    val transition = rememberInfiniteTransition(label = "flash wave")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(1_100),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "wave phase",
-    )
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val progressColor = MaterialTheme.colorScheme.primary
-
-    Canvas(modifier.height(14.dp)) {
-        if (size.width <= 0f) return@Canvas
-        val centerY = size.height / 2f
-        drawRoundRect(
-            color = trackColor,
-            topLeft = Offset(0f, centerY - 3f),
-            size = Size(size.width, 6f),
-            cornerRadius = CornerRadius(3f, 3f),
-        )
-
-        val width = size.width * (fraction?.coerceIn(0f, 1f) ?: 1f)
-        if (width <= 0f) return@Canvas
-        clipRect(right = width) {
-            val path = Path()
-            val amplitude = 2.2f
-            val cycles = 2f
-            val step = (size.width / 120f).coerceAtLeast(1f)
-            var x = 0f
-            while (x <= size.width) {
-                val y = centerY + sin((x / size.width) * cycles * 2f * PI + phase) * amplitude
-                if (x == 0f) path.moveTo(x, y.toFloat()) else path.lineTo(x, y.toFloat())
-                x += step
-            }
-            drawPath(
-                path = path,
-                color = progressColor,
-                style = Stroke(width = 5f, cap = StrokeCap.Round),
-            )
-        }
-    }
 }
