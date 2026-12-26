@@ -1,6 +1,11 @@
 package com.polymatic.meshify.ui.screens
 
 import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.ui.Alignment
+import com.polymatic.meshify.firmware.FirmwareRole
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -36,7 +41,7 @@ internal fun FirmwareCenter(node: NodeInfo, onCompanionFlashed: () -> Unit, onDi
     var platform by rememberSaveable { mutableStateOf<String?>(null) }
     when (platform) {
         "esp" -> FirmwareFlasherSheet(node, onCompanionFlashed, onDismiss)
-        "nrf" -> NrfFirmwareSheet(onDismiss)
+        "nrf" -> NrfFirmwareSheet(onCompanionFlashed, onDismiss)
         else -> ModalBottomSheet(onDismissRequest = onDismiss) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
@@ -53,20 +58,21 @@ internal fun FirmwareCenter(node: NodeInfo, onCompanionFlashed: () -> Unit, onDi
 
 @Composable
 private fun FirmwarePlatformCard(title: String, description: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.extraLarge) {
-        Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(Icons.Rounded.Memory, null)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Surface(onClick = onClick, color = if (title == "ESP32") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.extraLarge) {
+        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(if (title == "ESP32") Icons.Rounded.Memory else Icons.Rounded.Usb, null, Modifier.size(32.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 Text(description, style = MaterialTheme.typography.bodyMedium)
             }
+            Icon(Icons.Rounded.ChevronRight, null)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NrfFirmwareSheet(onDismiss: () -> Unit) {
+private fun NrfFirmwareSheet(onCompanionFlashed: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { FirmwareCatalogRepository() }
@@ -82,7 +88,9 @@ private fun NrfFirmwareSheet(onDismiss: () -> Unit) {
     var fraction by remember { mutableStateOf<Float?>(null) }
     var success by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val images = remember(releases, query) { FirmwareCatalog.uf2Images(releases, null, query) }
+    var role by rememberSaveable { mutableStateOf<FirmwareRole?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    val images = remember(releases, query, role) { FirmwareCatalog.uf2Images(releases, role, query) }
     val selected: FirmwareImage? = images.firstOrNull { it.file.absoluteUrl == selectedUrl }
     val localPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -157,30 +165,60 @@ private fun NrfFirmwareSheet(onDismiss: () -> Unit) {
         }
     }
 
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetGesturesEnabled = !busy) {
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(uiText("Проверьте модель платы", "Check the board model")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(selected?.file?.name ?: local?.lastPathSegment.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                    Text(uiText("Убедитесь, что образ подходит вашей плате. После выбора диска UF2 сразу начнётся запись.",
+                        "Make sure the image matches your board. Writing starts as soon as you select the UF2 drive."))
+                }
+            },
+            confirmButton = {
+                Button(onClick = { confirm = false; drivePicker.launch(null) }) {
+                    Text(uiText("Выбрать диск", "Select drive"))
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(uiText("Отмена", "Cancel")) } },
+        )
+    }
+    ModalBottomSheet(sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), onDismissRequest = { if (!busy) onDismiss() }, sheetGesturesEnabled = !busy) {
         Column(Modifier.fillMaxHeight(.94f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("nRF52 · UF2", style = emphasizedHeadline)
-            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
-                Text(
-                    uiText(
-                        "Выберите образ для вашей платы. Переведите ноду в режим UF2, подключите через USB-OTG и выберите корень диска загрузчика.",
-                        "Select an image for your exact board. Enter UF2 mode, connect over USB OTG and choose the root of the bootloader drive.",
-                    ),
-                    Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                label = { Text(uiText("Плата, роль или версия", "Board, role or version")) },
-            )
-            FilterChip(
-                selected = local != null,
-                onClick = { localPicker.launch(arrayOf("*/*")) },
-                enabled = !busy,
-                label = { Text(uiText("Выбрать свой файл UF2", "Choose a local UF2 file")) },
-            )
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                item {
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
+                        Text(
+                            uiText(
+                                "Выберите образ для вашей платы. Переведите ноду в режим UF2, подключите через USB-OTG и выберите корень диска загрузчика.",
+                                "Select an image for your exact board. Enter UF2 mode, connect over USB OTG and choose the root of the bootloader drive.",
+                            ),
+                            Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    OutlinedTextField(
+                        query, { query = it; selectedUrl = null; success = false }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                        label = { Text(uiText("Плата, роль или версия", "Board, role or version")) },
+                    )
+                    FilterChip(
+                        selected = local != null,
+                        onClick = { localPicker.launch(arrayOf("*/*")) },
+                        enabled = !busy,
+                        label = { Text(local?.lastPathSegment ?: uiText("Выбрать свой файл UF2", "Choose a local UF2 file"), maxLines = 2) },
+                    )
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (listOf(null) + FirmwareRole.entries).forEach { entry ->
+                            FilterChip(
+                                selected = role == entry, enabled = !busy,
+                                onClick = { role = entry; selectedUrl = null; success = false },
+                                label = { Text(entry?.let { uiText(it.russianLabel, it.englishLabel) } ?: uiText("Все", "All")) },
+                            )
+                        }
+                    }
+                }
                 if (loading) item { LoadingIndicator() }
                 if (catalogError) item {
                     TextButton(onClick = { retry++ }) { Text(uiText("Повторить загрузку каталога", "Retry catalogue download")) }
@@ -220,14 +258,19 @@ private fun NrfFirmwareSheet(onDismiss: () -> Unit) {
             }
             if (success) Text(uiText("Файл записан. Дождитесь перезапуска ноды.", "File written. Wait for the node to restart."))
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(
-                onClick = { drivePicker.launch(null) },
+            if (success && selected?.release?.role == FirmwareRole.CompanionFirmware &&
+                selected.file.name.contains("_radio_ble", ignoreCase = true)) {
+                Button(onClick = onCompanionFlashed, modifier = Modifier.fillMaxWidth()) {
+                    Text(uiText("Настроить по Bluetooth", "Set up over Bluetooth"))
+                }
+            } else Button(
+                onClick = { confirm = true },
                 enabled = !busy && (selected != null || local != null),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.Usb, null)
                 Spacer(Modifier.width(8.dp))
-                Text(uiText("Выбрать USB-диск загрузчика", "Choose the USB bootloader drive"))
+                Text(uiText("Проверить образ", "Review image"))
             }
             Spacer(Modifier.height(8.dp))
         }
