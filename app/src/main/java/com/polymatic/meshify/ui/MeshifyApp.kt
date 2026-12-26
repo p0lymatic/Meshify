@@ -293,7 +293,9 @@ private fun ConnectedShell(
                         when (Tab.entries[selectedTab]) {
                             Tab.Contacts -> ContactsTab(state, onOpenChat, onSetContactSort)
                             Tab.Channels -> ChannelsTab(state, onOpenChannel, onAddChannel, onDeleteChannel, onToggleChannelPinned, onMoveChannel, onSetChannelSort)
-                            Tab.Messages -> MessagesTab(state, onOpenChat, onSetChatSort)
+                            Tab.Messages -> MessagesTab(state, onOpenChat, onSetChatSort, onOpenChannel) {
+                                tab = Tab.Channels.ordinal
+                            }
                             Tab.Map -> NodeMapScreen(state, onOpenChat, onRequestLocation)
                             Tab.Settings -> SettingsTab(state, onDisconnect, onClearDebugLog, onShowDebug, onMonetChanged, onLanguageChanged, onSetNodeName, onSendSelfAdvert, onSetRadioSettings, onSetTextCompression, onOpenFirmwareFlasher)
                         }

@@ -315,7 +315,13 @@ private fun channelSortIcon(sort: ChannelSort): ImageVector = when (sort) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MessagesTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetChatSort: (ChatSort) -> Unit) {
+fun MessagesTab(
+    state: MeshUiState,
+    onOpenChat: (Contact) -> Unit,
+    onSetChatSort: (ChatSort) -> Unit,
+    onOpenChannel: (Channel) -> Unit,
+    onBrowseChannels: () -> Unit,
+) {
     var showSortMenu by remember { mutableStateOf(false) }
     val chatContacts = state.contacts.filter { it.type == com.polymatic.meshify.mesh.ContactType.Chat }.sortedWith(
         when (state.chatSort) {
@@ -331,7 +337,9 @@ fun MessagesTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetChatSort
             scrollBehavior = scrollBehavior,
             actions = {
                 Box {
-                    IconButton(onClick = { showSortMenu = true }) { Icon(Icons.Rounded.Sort, "Сортировка чатов") }
+                    if (chatContacts.size > 1) IconButton(onClick = { showSortMenu = true }) {
+                        Icon(Icons.Rounded.Sort, uiText("Сортировка чатов", "Sort chats"))
+                    }
                     DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                         ChatSort.entries.forEach { sort ->
                             DropdownMenuItem(
@@ -350,7 +358,50 @@ fun MessagesTab(state: MeshUiState, onOpenChat: (Contact) -> Unit, onSetChatSort
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (chatContacts.isEmpty()) {
-                item { EmptyListLabel(uiText("Чатов пока нет", "No chats yet")) }
+                item {
+                    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primary) {
+                                Icon(Icons.Rounded.Forum, null, Modifier.padding(12.dp).size(28.dp))
+                            }
+                            Text(uiText("Личные сообщения", "Direct messages"),
+                                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text(uiText("Когда нода обнаружит собеседников, они появятся здесь. Выберите имя, чтобы начать переписку.",
+                                "People discovered by your node will appear here. Tap a name to start a conversation."),
+                                style = MaterialTheme.typography.bodyMedium)
+                            Button(onClick = onBrowseChannels, shapes = ButtonDefaults.shapes()) {
+                                Icon(Icons.Rounded.Tag, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(uiText("Открыть каналы", "Browse channels"))
+                            }
+                        }
+                    }
+                }
+                val available = state.channels.filterNot { it.isEmpty }
+                    .sortedByDescending { state.channelMessages[it.index]?.lastOrNull()?.timestamp ?: 0L }
+                if (available.isNotEmpty()) item {
+                    Text(uiText("Доступные каналы", "Available channels"), Modifier.padding(start = 4.dp, top = 12.dp),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                items(available, key = { it.index }) { channel ->
+                    val latest = state.channelMessages[channel.index]?.lastOrNull()
+                    Surface(onClick = { onOpenChannel(channel) }, color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = MaterialTheme.shapes.large) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            NodeAvatar(channel.name, channel.name, channel = true)
+                            Column(Modifier.weight(1f)) {
+                                Text(channel.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                latest?.let {
+                                    Text(builtInStickerFromWireText(it.text)?.name ?: it.text, maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Icon(Icons.Rounded.ChevronRight, null)
+                        }
+                    }
+                }
             }
             items(chatContacts, key = { it.publicKey }) { contact ->
                 val messageList = state.messages[contact.publicKey] ?: emptyList()
