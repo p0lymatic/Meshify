@@ -53,6 +53,7 @@ data class MeshUiState(
     val recentMacs: List<RecentMac> = emptyList(),
     val connectedAddress: String? = null,
     val setupRequired: Boolean = false,
+    val nodeReadTimedOut: Boolean = false,
     val setupAfterFlash: Boolean = false,
     val setupStatus: NodeSetupStatus = NodeSetupStatus.Editing,
     val activeContact: Contact? = null,
@@ -107,6 +108,7 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
     private val client = BleMeshClient(application.applicationContext, ::handleFrame)
     private val prefs = application.getSharedPreferences("meshify", Context.MODE_PRIVATE)
     private val stateStore = MeshStateStore(application.applicationContext)
+    private var nodeReadJob: Job? = null
     private var setupTimeout: Job? = null
     private var pendingSetup: NodeSetupSettings? = null
     private val setupAfterFlashKey = "node_setup_after_flash"
@@ -135,7 +137,12 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             client.state.collect { status ->
                 _state.update { it.copy(connection = status) }
-                if (status is BleState.Connected) synchronize() else cancelNodeSetupWrite()
+                if (status is BleState.Connected) {
+                    readNodeInfo()
+                } else {
+                    nodeReadJob?.cancel()
+                    cancelNodeSetupWrite()
+                }
             }
         }
         viewModelScope.launch { client.devices.collect { devices -> _state.update { it.copy(devices = devices) } } }
@@ -253,11 +260,13 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
     private fun setupKey(address: String) = "node_setup_completed_${address.uppercase()}"
 
     private fun prepareNodeConnection(address: String) {
+        nodeReadJob?.cancel()
         cancelNodeSetupWrite()
         _state.update {
             it.copy(
                 connectedAddress = address,
                 node = NodeInfo(),
+                nodeReadTimedOut = false,
                 setupRequired = it.setupAfterFlash || !prefs.getBoolean(setupKey(address), false),
                 setupStatus = NodeSetupStatus.Editing,
             )
@@ -339,6 +348,7 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun disconnect() {
+        nodeReadJob?.cancel()
         cancelNodeSetupWrite()
         cancelTransientWork()
         deviceScope = null
@@ -607,11 +617,24 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
 
     // ── Protocol ───────────────────────────────────────────────────────────
 
+    fun readNodeInfo() {
+        val current = _state.value
+        if (current.connection !is BleState.Connected || current.node.publicKey != null) return
+        nodeReadJob?.cancel()
+        _state.update { it.copy(nodeReadTimedOut = false) }
+        client.write(MeshProtocol.deviceQuery())
+        nodeReadJob = viewModelScope.launch {
+            repeat(NODE_READ_ATTEMPTS) {
+                client.write(MeshProtocol.appStart())
+                delay(NODE_READ_ATTEMPT_TIMEOUT_MS)
+            }
+            BleDebugLog.add("Node did not return self-info")
+            _state.update { it.copy(nodeReadTimedOut = true) }
+        }
+    }
+
     private fun synchronize() {
         _state.update { it.copy(isSyncingContacts = true) }
-        // Update the recent MAC name once we know the node name (after self-info arrives).
-        client.write(MeshProtocol.appStart())
-        client.write(MeshProtocol.deviceQuery())
         client.write(MeshProtocol.getBattery())
         client.write(MeshProtocol.getContacts())
         client.write(MeshProtocol.setTime(System.currentTimeMillis() / 1_000))
@@ -654,9 +677,11 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
                 startQueuedMessageSync()
             }
             is MeshEvent.NodeUpdated -> {
+                val firstSelfInfo = event.node.publicKey != null && _state.value.node.publicKey == null
+                if (firstSelfInfo) nodeReadJob?.cancel()
                 confirmNodeSetup(event.node)
                 _state.update {
-                    it.copy(node = it.node.copy(
+                    it.copy(nodeReadTimedOut = it.nodeReadTimedOut && event.node.publicKey == null, node = it.node.copy(
                         name = event.node.name ?: it.node.name,
                         model = event.node.model ?: it.node.model,
                         firmware = event.node.firmware ?: it.node.firmware,
@@ -675,6 +700,7 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
                     restoreDeviceState(publicKey)
                     flushDirectMessagesAwaitingIdentity()
                 }
+                if (firstSelfInfo) synchronize()
                 // Update the recent MAC entry with the real node name.
                 val addr = _state.value.connectedAddress
                 val nodeName = event.node.name
@@ -1159,6 +1185,8 @@ class MeshifyViewModel(application: Application) : AndroidViewModel(application)
         const val PREF_TEXT_COMPRESSION = "text_compression"
         const val DEFAULT_LANGUAGE_TAG = "ru"
         val supportedLanguageTags = setOf("ru", "en")
+        const val NODE_READ_ATTEMPTS = 3
+        const val NODE_READ_ATTEMPT_TIMEOUT_MS = 1_500L
         const val CONTACT_SYNC_TIMEOUT_MS = 20_000L
         const val QUEUE_SYNC_TIMEOUT_MS = 5_000L
         const val MAX_DIRECT_RETRIES = 3

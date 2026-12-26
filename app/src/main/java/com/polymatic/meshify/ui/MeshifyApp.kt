@@ -79,6 +79,7 @@ private enum class Tab(
     onRequestLocation: (() -> Unit) -> Unit,
     onSetContactSort: (ContactSort) -> Unit,
     onSetChatSort: (ChatSort) -> Unit,
+    onRetryNodeRead: () -> Unit,
     onPostponeNodeSetup: () -> Unit,
     onApplyNodeSetup: (NodeSetupSettings) -> Unit,
     onSetupAfterCompanionFlash: () -> Unit,
@@ -139,8 +140,8 @@ private enum class Tab(
                             compressionMode = state.clientSpecific.textCompression,
                         )
                         is AppDestination.Setup -> NodeSetupScreen(
-                            state.node, current.address, state.setupStatus,
-                            onDisconnect, onPostponeNodeSetup, onApplyNodeSetup,
+                            state.node, current.address, state.setupStatus, state.nodeReadTimedOut,
+                            onDisconnect, onRetryNodeRead, onPostponeNodeSetup, onApplyNodeSetup,
                         )
                         AppDestination.Home -> homeState.SaveableStateProvider("home") {
                             ConnectedShell(

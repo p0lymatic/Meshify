@@ -53,7 +53,9 @@ internal fun NodeSetupScreen(
     node: NodeInfo,
     address: String,
     status: NodeSetupStatus,
+    readTimedOut: Boolean,
     onReconnect: () -> Unit,
+    onRetryRead: () -> Unit,
     onPostpone: () -> Unit,
     onApply: (NodeSetupSettings) -> Unit,
 ) {
@@ -196,7 +198,16 @@ internal fun NodeSetupScreen(
                                 Text(description, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
-                        if (!ready) {
+                        if (!ready && readTimedOut) {
+                            Text(
+                                uiText("Нода не ответила на запрос параметров.", "The node did not respond to the settings request."),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            OutlinedButton(onClick = onRetryRead) {
+                                Text(uiText("Повторить чтение", "Retry reading"))
+                            }
+                        } else if (!ready) {
                             LinearProgressIndicator(Modifier.fillMaxWidth())
                             Text(uiText("Читаем параметры ноды по Bluetooth…", "Reading node settings over Bluetooth…"))
                         } else when (currentStep) {

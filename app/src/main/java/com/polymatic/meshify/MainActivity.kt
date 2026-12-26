@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 onSetNodeName = viewModel::setNodeName,
                 onSendSelfAdvert = viewModel::sendSelfAdvert,
                 onSetRadioSettings = viewModel::setRadioSettings,
+                onRetryNodeRead = viewModel::readNodeInfo,
                 onPostponeNodeSetup = viewModel::postponeNodeSetup,
                 onApplyNodeSetup = viewModel::applyNodeSetup,
                 onSetupAfterCompanionFlash = viewModel::setupAfterCompanionFlash,
