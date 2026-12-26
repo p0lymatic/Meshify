@@ -5,10 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -87,13 +85,16 @@ fun ChatScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(contact.name, fontWeight = FontWeight.Bold)
-                        Text(
-                            contactRouteLabel(contact.hops),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        com.polymatic.meshify.ui.NodeAvatar(contact.name, contact.publicKey)
+                        Column {
+                            Text(contact.name, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(
+                                contactRouteLabel(contact.hops),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
@@ -127,8 +128,8 @@ fun ChatScreen(
                             state = listState,
                             reverseLayout = true,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             val newestFirst = messages.asReversed()
                             itemsIndexed(newestFirst, key = { _, message -> message.messageId }) { index, message ->
@@ -219,16 +220,15 @@ internal fun ConversationDayDivider(timestamp: Long, olderTimestamp: Long?) {
 @Composable
 private fun MessageBubble(message: Message, onRetry: () -> Unit) {
     var expanded by remember(message.messageId) { mutableStateOf(false) }
-    val motion = MaterialTheme.motionScheme
     val outgoing = message.isOutgoing
     val stickerOnly = isStandaloneBuiltInSticker(message.text)
     val background = when {
-        stickerOnly -> MaterialTheme.colorScheme.tertiaryContainer
+        stickerOnly -> Color.Transparent
         outgoing -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val foreground = when {
-        stickerOnly -> MaterialTheme.colorScheme.onTertiaryContainer
+        stickerOnly -> MaterialTheme.colorScheme.onSurface
         outgoing -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
@@ -240,7 +240,7 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
             modifier = Modifier.widthIn(min = if (stickerOnly) 0.dp else 76.dp, max = 328.dp)
                 .clickable { expanded = !expanded },
         ) {
-            Column(Modifier.padding(if (stickerOnly) 4.dp else 0.dp).padding(start = if (stickerOnly) 0.dp else 13.dp, end = if (stickerOnly) 0.dp else 11.dp, top = if (stickerOnly) 0.dp else 9.dp, bottom = if (stickerOnly) 0.dp else 7.dp)) {
+            Column(if (stickerOnly) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                 MediaMessageContent(message.text, foreground)
                 if (!stickerOnly) {
                     Spacer(Modifier.height(3.dp))
@@ -257,11 +257,7 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
                         }
                     }
                 }
-                AnimatedVisibility(
-                    visible = expanded,
-                    enter = expandVertically(animationSpec = motion.defaultSpatialSpec(), expandFrom = Alignment.Top) + fadeIn(motion.defaultEffectsSpec()),
-                    exit = shrinkVertically(animationSpec = motion.defaultSpatialSpec(), shrinkTowards = Alignment.Top) + fadeOut(motion.fastEffectsSpec()),
-                ) {
+                if (expanded) MessageDetailsSheet({ expanded = false }) {
                     RouteDetails(
                         pathLength = message.pathLength,
                         pathBytes = message.pathBytes,
@@ -276,7 +272,7 @@ private fun MessageBubble(message: Message, onRetry: () -> Unit) {
                         direction = if (outgoing) "Исходящее" else "Входящее",
                         messageKind = "Личное сообщение",
                         relayNames = message.relayNames,
-                        tint = foreground,
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
@@ -319,7 +315,7 @@ internal fun MessageComposer(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(32.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
             FilledTonalIconButton(
                 onClick = { showStickerPicker = true },
                 modifier = Modifier.size(48.dp),
@@ -329,12 +325,14 @@ internal fun MessageComposer(
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    uiText("$usedBytes / $maxBytes байт", "$usedBytes / $maxBytes bytes"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = counterColor,
-                    modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 4.dp),
-                )
+                AnimatedVisibility(visible = value.isNotEmpty()) {
+                    Text(
+                        uiText("$usedBytes / $maxBytes байт", "$usedBytes / $maxBytes bytes"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = counterColor,
+                        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
+                    )
+                }
                 OutlinedTextField(
                     value = value,
                     onValueChange = onValueChange,
@@ -349,7 +347,7 @@ internal fun MessageComposer(
             FilledIconButton(
                 onClick = onSend,
                 enabled = value.isNotBlank() && availableBytes >= 0,
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(48.dp),
                 shapes = IconButtonDefaults.shapes(
                     shape = CircleShape,
                     pressedShape = MaterialTheme.shapes.medium,
@@ -417,6 +415,16 @@ private fun StickerPickerSheet(onDismiss: () -> Unit, onStickerSelected: (String
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MessageDetailsSheet(dismiss: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        LazyColumn(contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+            item { content() }
+        }
+    }
+}
+
 @Composable
 internal fun RouteDetails(
     pathLength: Int?,
@@ -434,9 +442,9 @@ internal fun RouteDetails(
     relayNames: List<String>,
     tint: Color,
 ) {
-    HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 7.dp), color = tint.copy(alpha = .16f))
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(uiText("Информация о сообщении", "Message information"), style = MaterialTheme.typography.labelLarge, color = tint.copy(alpha = .9f))
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(uiText("Информация о сообщении", "Message information"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        HorizontalDivider()
         messageKind?.let { MessageInfoRow(uiText("Тип", "Type"), it, tint) }
         direction?.let { MessageInfoRow(uiText("Направление", "Direction"), it, tint) }
         MessageInfoRow(
@@ -488,9 +496,9 @@ internal fun RouteDetails(
 @Composable
 private fun MessageInfoRow(label: String, value: String, tint: Color) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = tint.copy(alpha = .64f))
+        Text(label, Modifier.weight(.42f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(16.dp))
-        Text(value, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = tint.copy(alpha = .82f))
+        Text(value, modifier = Modifier.weight(.58f), style = MaterialTheme.typography.bodyMedium, color = tint, fontWeight = FontWeight.Medium)
     }
 }
 

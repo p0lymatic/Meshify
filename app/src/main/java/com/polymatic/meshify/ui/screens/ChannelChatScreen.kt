@@ -1,14 +1,11 @@
 package com.polymatic.meshify.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,9 +64,12 @@ fun ChannelChatScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("#${channel.name}", fontWeight = FontWeight.Bold)
-                        Text("Канал ${channel.index}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        com.polymatic.meshify.ui.NodeAvatar(channel.name, channel.name, channel = true)
+                        Column {
+                            Text(channel.name, fontWeight = FontWeight.Bold)
+                            Text(uiText("Канал ${channel.index}", "Channel ${channel.index}"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") } },
@@ -101,8 +101,8 @@ fun ChannelChatScreen(
                             state = listState,
                             reverseLayout = true,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             val newestFirst = messages.asReversed()
                             itemsIndexed(newestFirst, key = { _, message -> message.messageId }) { index, message ->
@@ -142,16 +142,15 @@ fun ChannelChatScreen(
 @Composable
 private fun ChannelMessageBubble(message: ChannelMessage, showSender: Boolean) {
     var expanded by remember(message.messageId) { mutableStateOf(false) }
-    val motion = MaterialTheme.motionScheme
     val outgoing = message.isOutgoing
     val stickerOnly = isStandaloneBuiltInSticker(message.text)
     val background = when {
-        stickerOnly -> MaterialTheme.colorScheme.tertiaryContainer
+        stickerOnly -> Color.Transparent
         outgoing -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val foreground = when {
-        stickerOnly -> MaterialTheme.colorScheme.onTertiaryContainer
+        stickerOnly -> MaterialTheme.colorScheme.onSurface
         outgoing -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
@@ -163,7 +162,7 @@ private fun ChannelMessageBubble(message: ChannelMessage, showSender: Boolean) {
             modifier = Modifier.widthIn(min = if (stickerOnly) 0.dp else 88.dp, max = 328.dp)
                 .clickable { expanded = !expanded },
         ) {
-            Column(Modifier.padding(start = if (stickerOnly) 4.dp else 13.dp, end = if (stickerOnly) 4.dp else 11.dp, top = if (stickerOnly) 4.dp else 8.dp, bottom = if (stickerOnly) 4.dp else 7.dp)) {
+            Column(if (stickerOnly) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                 if (!stickerOnly && !outgoing && showSender && message.senderName.isNotBlank()) {
                     Text(message.senderName, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(2.dp))
@@ -185,11 +184,7 @@ private fun ChannelMessageBubble(message: ChannelMessage, showSender: Boolean) {
                         if (outgoing) ChannelStatusIcon(message.status, foreground)
                     }
                 }
-                AnimatedVisibility(
-                    visible = expanded,
-                    enter = expandVertically(animationSpec = motion.defaultSpatialSpec(), expandFrom = Alignment.Top) + fadeIn(motion.defaultEffectsSpec()),
-                    exit = shrinkVertically(animationSpec = motion.defaultSpatialSpec(), shrinkTowards = Alignment.Top) + fadeOut(motion.fastEffectsSpec()),
-                ) {
+                if (expanded) MessageDetailsSheet({ expanded = false }) {
                     RouteDetails(
                         pathLength = message.pathLength,
                         pathBytes = message.pathBytes,
@@ -202,7 +197,7 @@ private fun ChannelMessageBubble(message: ChannelMessage, showSender: Boolean) {
                         direction = if (outgoing) "Исходящее" else "Входящее",
                         messageKind = "Сообщение канала #${message.channelIndex}",
                         relayNames = message.relayNames,
-                        tint = foreground,
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
