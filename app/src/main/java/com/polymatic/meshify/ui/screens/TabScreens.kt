@@ -98,9 +98,7 @@ fun ChannelsTab(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            MediumExtendedFloatingActionButton(
-                text = { Text(uiText("Добавить канал", "Add channel")) },
-                icon = { Icon(Icons.Rounded.Add, null) },
+            FloatingActionButton(
                 onClick = {
                     if (nextFreeIndex >= 0) {
                         editingChannel = null
@@ -110,7 +108,9 @@ fun ChannelsTab(
                     }
                 },
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-            )
+            ) {
+                Icon(Icons.Rounded.Add, uiText("Добавить канал", "Add channel"))
+            }
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -134,7 +134,7 @@ fun ChannelsTab(
                         onMove = { direction -> onMoveChannel(channel.index, direction) },
                     )
                 }
-                item { Spacer(Modifier.height(96.dp)) }
+                item { Spacer(Modifier.height(72.dp)) }
             }
         }
     }
