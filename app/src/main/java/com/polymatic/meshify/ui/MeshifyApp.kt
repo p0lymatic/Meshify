@@ -474,6 +474,10 @@ private fun contactRouteLabel(hops: Int) = when {
     val meshDevices = state.devices.filter { it.isMeshCore }
     val otherDevices = state.devices.filterNot { it.isMeshCore }
     val showSetup = state.setupAfterFlash || state.setupRequired || state.recentMacs.isEmpty()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("onboarding", 0) }
+    var welcomeSeen by rememberSaveable { mutableStateOf(preferences.getBoolean("started", false)) }
+    val showWelcome = !welcomeSeen && state.recentMacs.isEmpty() && !state.setupAfterFlash
     Scaffold(
         topBar = {
             TopAppBar(
@@ -490,34 +494,46 @@ private fun contactRouteLabel(hops: Int) = when {
         },
     ) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                Modifier.widthIn(max = 720.dp).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (showSetup) item(key = "setup") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(uiText("Шаг 1 из 4", "Step 1 of 4"), style = MaterialTheme.typography.labelLarge)
-                        LinearWavyProgressIndicator(progress = { 0.25f }, modifier = Modifier.fillMaxWidth())
-                        Text(uiText("Подключите ноду", "Connect your node"), style = MaterialTheme.typography.headlineSmall)
-                        if (state.setupAfterFlash) {
-                            Text(
-                                uiText("Прошивка завершена. Найдите прошитую ноду по Bluetooth.",
-                                    "Flash complete. Find the flashed node over Bluetooth."),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+            val motion = MaterialTheme.motionScheme
+            AnimatedContent(
+                targetState = showWelcome,
+                transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
+                label = "Welcome to Meshify",
+            ) { welcome ->
+                if (welcome) {
+                    SetupWelcome {
+                        preferences.edit().putBoolean("started", true).apply()
+                        welcomeSeen = true
+                    }
+                } else LazyColumn(
+                    Modifier.widthIn(max = 720.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (showSetup) item(key = "setup") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(uiText("Шаг 1 из 4", "Step 1 of 4"), style = MaterialTheme.typography.labelLarge)
+                            LinearWavyProgressIndicator(progress = { 0.25f }, modifier = Modifier.fillMaxWidth())
+                            Text(uiText("Подключите ноду", "Connect your node"), style = MaterialTheme.typography.headlineSmall)
+                            if (state.setupAfterFlash) {
+                                Text(
+                                    uiText("Прошивка завершена. Найдите прошитую ноду по Bluetooth.",
+                                        "Flash complete. Find the flashed node over Bluetooth."),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                         }
                     }
-                }
-                item(key = "status") { StatusCard(state.connection, if (isScanning) onToggle else onPerms) }
-                item(key = "manual") { ManualConnectCard(state.recentMacs, onConnectAddr, onRemoveRecent) }
-                if (meshDevices.isNotEmpty()) {
-                    item(key = "mesh") { ScanSectionTitle(uiText("Ноды MeshCore", "MeshCore nodes")) }
-                    items(meshDevices, key = { it.address }) { DeviceCard(it, onConnect, Modifier.animateItem()) }
-                }
-                if (otherDevices.isNotEmpty()) {
-                    item(key = "other") { ScanSectionTitle(uiText("Другие Bluetooth-устройства", "Other Bluetooth devices")) }
-                    items(otherDevices, key = { it.address }) { DeviceCard(it, onConnect, Modifier.animateItem()) }
+                    item(key = "status") { StatusCard(state.connection, if (isScanning) onToggle else onPerms) }
+                    item(key = "manual") { ManualConnectCard(state.recentMacs, onConnectAddr, onRemoveRecent) }
+                    if (meshDevices.isNotEmpty()) {
+                        item(key = "mesh") { ScanSectionTitle(uiText("Ноды MeshCore", "MeshCore nodes")) }
+                        items(meshDevices, key = { it.address }) { DeviceCard(it, onConnect, Modifier.animateItem()) }
+                    }
+                    if (otherDevices.isNotEmpty()) {
+                        item(key = "other") { ScanSectionTitle(uiText("Другие Bluetooth-устройства", "Other Bluetooth devices")) }
+                        items(otherDevices, key = { it.address }) { DeviceCard(it, onConnect, Modifier.animateItem()) }
+                    }
                 }
             }
         }
